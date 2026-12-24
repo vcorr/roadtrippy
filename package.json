@@ -1,0 +1,9 @@
+{
+  "name": "roadtrippy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "When to leave, and which way to go, judged by the weather you will actually meet.",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js", "test": "node --test" }
+}

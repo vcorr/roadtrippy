@@ -1,0 +1,166 @@
+// Pure trip logic, shared by the server, the page and the tests.
+export const TZ = 'Europe/Helsinki';
+export const HOUR = 36e5;
+
+const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+export function localParts(ms) {
+  const o = Object.fromEntries(fmt.formatToParts(ms).map((p) => [p.type, +p.value]));
+  return { y: o.year, m: o.month, d: o.day, h: o.hour, min: o.minute };
+}
+/** Epoch ms of a Finnish wall-clock time. */
+export function zoned(y, m, d, h) {
+  const guess = Date.UTC(y, m - 1, d, h);
+  const off = (ms) => { const p = localParts(ms); return Date.UTC(p.y, p.m - 1, p.d, p.h, p.min) - ms; };
+  return guess - off(guess - off(guess));
+}
+export const clock = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+export const dayName = (ms, style = 'long') => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: style }).format(ms);
+export const dayKey = (ms) => { const p = localParts(ms); return `${p.y}-${p.m}-${p.d}`; };
+
+/** Sun's height in degrees; accurate to well under a degree, plenty for "is it dark". */
+export function sunHeight(ms, lat, lon) {
+  const r = Math.PI / 180;
+  const n = ms / 864e5 - 10957.5;
+  const g = (357.528 + 0.9856003 * n) * r;
+  const l = (280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r;
+  const e = 23.439 * r;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l));
+  const dec = Math.asin(Math.sin(e) * Math.sin(l));
+  const ha = (280.46062 + 360.98564737 * n + lon) * r - ra;
+  return Math.asin(Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(ha)) / r;
+}
+
+/** FMI WeatherSymbol3 -> kind of weather. */
+export function kindOf(sym) {
+  if (sym >= 61 && sym <= 64) return 'thunder';
+  if ((sym >= 41 && sym <= 43) || (sym >= 51 && sym <= 53)) return 'snow';
+  if ((sym >= 71 && sym <= 73) || (sym >= 81 && sym <= 83)) return 'sleet';
+  if ((sym >= 21 && sym <= 23) || (sym >= 31 && sym <= 33)) return 'rain';
+  if (sym === 91 || sym === 92) return 'fog';
+  return sym === 1 ? 'clear' : sym === 2 ? 'partly cloudy' : 'cloudy';
+}
+
+export const LEVELS = ['Good', 'Take care', 'Poor', 'Avoid'];
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+/**
+ * How hard is driving at this point at this moment?
+ * 0 good, 1 take care, 2 poor, 3 avoid. null when the forecast does not reach.
+ */
+export function grade(plan, p, ms) {
+  const i = Math.round((ms - plan.start) / HOUR);
+  const now = p.w[i];
+  if (!now || now[0] == null) return { level: null, word: 'No forecast' };
+  const [temp, rawMm, wind, gust, sym, fog] = now;
+  const mm = rawMm ?? 0;
+  const kind = kindOf(sym);
+  let level = 0;
+  let word = cap(kind);
+  const raise = (l, w) => { if (l > level) { level = l; word = w; } };
+
+  if (kind === 'snow') {
+    if (mm >= 1.5) raise(3, 'Heavy snow');
+    else if (mm >= 0.5) raise(2, 'Snow');
+    else raise(1, 'Light snow');
+    if ((gust ?? wind ?? 0) >= 14 && mm >= 0.2) raise(Math.min(3, level + 1), 'Blowing snow');
+  } else if (kind === 'sleet') {
+    if (mm >= 0.3) raise(2, 'Sleet'); else raise(1, 'Light sleet');
+  } else if (kind === 'rain' || kind === 'thunder') {
+    if (temp <= 0) raise(3, 'Freezing rain');
+    else if (temp <= 1) raise(2, 'Rain near freezing');
+    else if (mm >= 4) raise(2, 'Heavy rain');
+    else if (kind === 'thunder') raise(1, 'Thunder');
+    else if (mm >= 0.3) raise(1, 'Rain');
+    else word = 'Light rain';
+  } else if (kind === 'fog') raise(1, 'Fog');
+
+  // Wet within the last six hours and now around or below freezing: slush or ice.
+  if (temp <= 0.5) {
+    let wet = 0;
+    for (let k = Math.max(0, i - 6); k < i; k++) wet += p.w[k]?.[1] ?? 0;
+    if (wet >= 0.3) raise(1, 'Possible ice or slush');
+  }
+  if (gust >= 25) raise(3, 'Storm gusts');
+  else if (gust >= 20) raise(2, 'Strong gusts');
+  else if (gust >= 15) raise(1, 'Gusty');
+
+  // Fintraffic's own road-surface forecast, where it reaches (about 12 h).
+  if (p.road?.length) {
+    const near = p.road.reduce((a, b) => (Math.abs(b[0] - ms) < Math.abs(a[0] - ms) ? b : a));
+    if (Math.abs(near[0] - ms) <= 3 * HOUR) {
+      if (near[1] === 2) raise(3, 'Very poor road surface');
+      if (near[1] === 1) raise(2, 'Poor road surface');
+    }
+  }
+  // Fog class from the same ten-day forecast, so near and far days are judged alike.
+  if (fog >= 2) raise(2, 'Dense fog');
+  else if (fog >= 1) raise(1, 'Fog');
+
+  // MEPS reaches only about 60 h, so it may add caution but never more than one step:
+  // otherwise a day would look better merely for being further away.
+  const [vis, mm2] = p.m?.[i] ?? [];
+  if (vis != null && vis < 1000) raise(1, 'Fog possible');
+  const disputed = mm2 != null && Math.abs(mm2 - mm) >= 0.3 && Math.min(mm, mm2) < 0.1;
+  const warnings = (p.warn ?? []).filter((k) => ms >= plan.warnings[k].from && ms <= plan.warnings[k].to);
+  for (const k of warnings) raise({ yellow: 1, orange: 2, red: 3 }[plan.warnings[k].colour] ?? 1, `${cap(plan.warnings[k].colour)} warning area`);
+
+  return { level, word, sky: cap(kind), temp, mm, wind, gust, kind, vis, disputed, warnings, dark: sunHeight(ms, p.lat, p.lon) < -6 };
+}
+
+// Cost of one hour at each level. An "avoid" hour outweighs a whole wet day.
+const COST = [0, 1, 4, 20];
+const PER_HOUR = 0.3; // each hour behind the wheel, so ties go to the shorter road
+const PER_DARK_HOUR = 0.15;
+
+/** Drive one route leaving at a given time. */
+export function drive(plan, r, depart) {
+  const route = plan.routes[r];
+  let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0;
+  const hoursAt = [0, 0, 0, 0];
+  const stops = route.points.map((p, i, all) => {
+    const ms = depart + p.h * HOUR;
+    const g = grade(plan, p, ms);
+    const dt = ((all[i + 1]?.h ?? p.h) - (all[i - 1]?.h ?? p.h)) / 2;
+    if (g.level !== null) {
+      known += dt; risk += COST[g.level] * dt; hoursAt[g.level] += dt;
+      worst = Math.max(worst, g.level);
+      if (g.dark) dark += dt;
+      if (g.disputed) disputed += dt;
+    }
+    return { ...g, p, ms };
+  });
+  const covered = route.hours ? known / route.hours : 0;
+  return { r, depart, arrive: depart + route.hours * HOUR, stops, risk, worst, dark, disputed, covered, hoursAt, score: risk + PER_HOUR * route.hours + PER_DARK_HOUR * dark };
+}
+
+/** Consecutive points sharing the same trouble, for plain-language summaries. */
+export function troubles(d) {
+  const out = [];
+  for (const s of d.stops) {
+    const last = out.at(-1);
+    if (s.level > 0 && last?.open && last.word === s.word) { last.to = s.ms; last.end = s.p.name; } else if (s.level > 0) out.push({ word: s.word, level: s.level, from: s.ms, to: s.ms, start: s.p.name, end: s.p.name, open: true });
+    else if (last) last.open = false;
+  }
+  return out;
+}
+
+/** Best drive overall, then the best on each other day, then the best by another road. */
+export function recommend(plan) {
+  const all = [];
+  for (const day of plan.trip.days) {
+    for (let h = plan.trip.hours[0]; h <= plan.trip.hours[1]; h++) {
+      const depart = day + h * HOUR;
+      if (depart < plan.now) continue;
+      plan.routes.forEach((_, r) => { const d = drive(plan, r, depart); if (d.covered >= 0.95) all.push(d); });
+    }
+  }
+  all.sort((a, b) => a.score - b.score || a.depart - b.depart);
+  if (!all.length) return [];
+  const best = all[0];
+  const picks = [best];
+  const otherRoad = all.find((d) => d.r !== best.r && dayKey(d.depart) === dayKey(best.depart));
+  if (otherRoad) picks.push(otherRoad);
+  const seen = new Set([dayKey(best.depart)]);
+  for (const d of all) if (!seen.has(dayKey(d.depart))) { seen.add(dayKey(d.depart)); picks.push(d); }
+  return picks.slice(0, 5);
+}

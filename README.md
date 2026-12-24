@@ -1,73 +1,45 @@
-# RoadTrippy (Google ADK Project)
+# RoadTrippy
 
-This project is built using the Google Agent Development Kit (ADK).
-Currently, it can provide the current weather for a specified city.
+When should we leave, and which way should we go? Type the trip in plain words, in English or Finnish:
 
-## Project Structure
+> I want to drive to Kajaani from Tampere in the next 3 days. When should I go and which route?
 
+RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. Finland only, because that is where the data is good.
+
+## Run it
+
+You need Node 20 or newer and a [GraphHopper](https://www.graphhopper.com/) API key. There is nothing to install.
+
+```sh
+echo "GRAPHHOPPER_API_KEY=your-key" > .env
+npm start        # http://127.0.0.1:8000
+npm test
 ```
-weather_agent/
-├── __init__.py         # Makes the directory a Python package
-├── agent.py            # Defines the main ADK agent and its tools
-└── weather_service.py  # Handles communication with the OpenWeatherMap API
-.env                    # Stores API keys (not in git)
-README.md               # This file
-```
 
-## Setup
+`PORT` and `HOST` can be set too. The key stays on the server. There is no login, so anyone who can reach the server can spend your GraphHopper quota.
 
-1.  **Prerequisites:**
-    *   Python 3.9+ (preferably managed with a virtual environment tool like `venv` or `conda`).
-    *   Google Agent Development Kit (`google-adk`). If not installed, refer to the [official ADK documentation](https://developers.google.com/agent-platform/adk/docs/overview) for installation instructions.
+## Where the facts come from
 
-2.  **Clone the Repository:**
-    ```bash
-    # git clone <repository-url>
-    # cd <repository-name>
-    ```
+| What | Source | Reach |
+|---|---|---|
+| Rain, snow, temperature, gusts, fog | FMI edited forecast | about 10 days |
+| Visibility, second opinion on rain and snow | FMI MEPS model | about 60 hours |
+| Official warnings, by area | FMI CAP feed | 5 days |
+| Road-surface forecast, main roads | Fintraffic / Digitraffic | about 12 hours |
+| Roads and driving times | GraphHopper | |
 
-3.  **Create and Activate a Virtual Environment:**
-    It's highly recommended to use a virtual environment. If you used `adk new` to create the project, a virtual environment (e.g., `.adk1` or `.venv`) might have been set up for you.
-    If not, you can create one:
-    ```bash
-    python3 -m venv .venv  # Or your preferred environment name
-    source .venv/bin/activate # On macOS/Linux
-    # .venv\Scripts\activate    # On Windows
-    ```
+## How a drive is judged
 
-4.  **Install Dependencies:**
-    The primary dependencies are `google-adk` and `requests` for API calls, and `python-dotenv` for managing environment variables.
-    
-    ```bash
-    pip install -r requirements.txt
-    ```
-    Otherwise, install them manually if needed (though `adk` usually handles its own dependencies):
-    ```bash
-    pip install requests python-dotenv
-    ```
+Every road is sampled about every 20 km, and each point gets a grade. The rules are in `grade()` in `public/core.js`:
 
-5.  **API Key Configuration:**
-    This project requires an API key from OpenWeatherMap to fetch weather data.
-    *   Go to [OpenWeatherMap](https://openweathermap.org/api) and sign up for a free API key if you don't have one.
-    *   Create a file named `.env` in the root directory of the project.
-    *   Add your API key to the `.env` file like this:
-        ```env
-        OPENWEATHERMAP_API_KEY=your_actual_openweathermap_api_key
-        ```
-        Replace `your_actual_openweathermap_api_key` with the key you obtained.
-        The `.env` file is used by `python-dotenv` to load the API key into the environment when the agent runs. Ensure `.env` is listed in your `.gitignore` file to prevent committing your API key.
+- **Take care:** light snow or sleet, rain of 0.3 mm/h or more, fog, visibility under 1 km in MEPS, gusts of 15 m/s, a yellow warning, or a road that was wet within six hours and is now at +0.5 °C or colder.
+- **Poor:** snow of 0.5 mm/h (as water), sleet of 0.3 mm/h, rain at 0 to +1 °C, rain of 4 mm/h, dense fog, gusts of 20 m/s, an orange warning, or a poor road surface.
+- **Avoid:** snow of 1.5 mm/h, freezing rain, gusts of 25 m/s, a red warning, or a very poor road surface.
 
-## Running the Agent
+An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3 and each dark hour 0.15, so ties go to the shorter road and to daylight. The lowest total wins. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
 
-Once the setup is complete and the API key is configured:
+## Limits
 
-1.  Navigate to the project's root directory.
-2.  Ensure your virtual environment is activated.
-3.  Run the agent using the ADK CLI:
-    ```adk run```
-
-This will start the agent, and you can interact with it through the ADK interface (usually a local web server or command-line chat).
-
-## Example prompt
-```How is the weather in London?```
-
+- Trip sentences are read by rules, not by an AI model. Inflected Finnish names work for the places in `lib/places.js`; others work in basic form ("from X to Y").
+- Driving times assume no stops and ignore the weather.
+- The day-ahead ranking does not know about ploughing, salting or traffic.

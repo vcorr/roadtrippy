@@ -59,3 +59,25 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 #credit{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 0;font-size:13px;color:var(--soft)}
 #credit button,#close{background:none;border:0;padding:0;min-height:44px;text-decoration:underline;font-weight:600;white-space:nowrap}#credit span{text-align:right}
 dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;background:var(--bg);color:var(--ink);padding:20px 22px 8px}dialog::backdrop{background:#0008}dialog a{color:inherit}dialog p{margin:0 0 12px}
+
+/* Compact: small to look at, but ::after keeps a finger-sized area to tap. */
+#ask{top:8px;padding:3px;max-width:460px;border-radius:10px}#q{height:36px;font-size:16px;padding:0 10px;border-radius:7px}
+#go{width:40px;height:36px;border-radius:7px}#go svg{width:20px}
+#status{top:56px;font-size:14px;padding:6px 12px}
+#skykey{top:56px;font-size:12px;gap:10px;padding:1px 10px}#key span::before,#skykey span::before{width:8px;height:8px}
+#panel{max-width:560px;padding:8px 14px 2px;border-radius:14px 14px 0 0}
+#picks{gap:6px;margin:0 -14px;padding:4px 14px}
+.pick{position:relative;height:30px;padding:0 10px;font-size:13px;gap:5px;border-width:1.5px}.pick::before,.lvl::before{width:9px;height:9px}
+.pick::after,.via::after,.pin b::after,.sign::after,.switch::after,#credit button::after,#go::after{content:"";position:absolute;inset:-7px -3px}
+#now{margin:5px 0 4px;min-height:58px;gap:0 10px}#now strong{font-size:19px}.lvl{font-size:14px;gap:5px}
+.bit{font-size:13px;gap:3px}.what{gap:0 10px}#now svg.i{width:17px;height:17px}
+.switch{position:relative;min-height:28px;margin:2px 0;padding:0 11px;font-size:13px}
+#key{margin:0 0 4px;font-size:12px;gap:8px}#bars{height:32px}#days{font-size:12px}
+#credit{margin:0;font-size:12px}#credit button{position:relative;min-height:28px}
+.pin{font-size:11px}.pin b{position:relative;font-size:12px;border-width:1.5px;padding:0 6px 0 4px;gap:2px}.pin svg.i{width:16px;height:16px}
+.end{font-size:14px;gap:5px;transform:translate(-7px,-50%)}.end.left{transform:translate(calc(-100% + 7px),-50%)}.end::before{width:14px;height:14px;border-width:3px}
+.via{font-size:12px;padding:3px 7px;border-left-width:5px;border-radius:5px}
+.sign{width:28px;height:26px;border-radius:7px}.sign svg.i{width:20px;height:20px}
+.leaflet-popup-content{font-size:13px;margin:9px 12px}.leaflet-popup-content b{font-size:14px}
+@media(min-width:760px){#panel{border-radius:14px}}
+@media(max-height:700px){#panel{padding-top:4px}#bars{height:26px}#credit{margin-top:-4px}}

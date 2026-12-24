@@ -85,7 +85,7 @@ function labelSpot(p, r, i) {
 
 function fit() {
   const all = plan.routes.flatMap((r) => r.points.map((x) => [x.lat, x.lon]));
-  map.fitBounds(all, { paddingTopLeft: [46, 122], paddingBottomRight: [46, $('panel').offsetHeight + 28], animate: false });
+  map.fitBounds(all, { paddingTopLeft: [40, 92], paddingBottomRight: [46, $('panel').offsetHeight + 22], animate: false });
 }
 
 function bars() {
@@ -137,7 +137,7 @@ function render() {
     const pts = plan.routes[i].points;
     const whole = pts.flatMap((p) => p.line);
     const pane = mine ? 'chosen' : 'others';
-    L.polyline(whole, { className: 'casing', weight: mine ? 13 : 7, pane, interactive: false }).addTo(lines);
+    L.polyline(whole, { className: 'casing', weight: mine ? 9 : 6, pane, interactive: false }).addTo(lines);
     // Each point colours half the road on either side of it.
     let run = null;
     x.stops.forEach((s, k) => {
@@ -148,7 +148,7 @@ function render() {
       else { if (run) paint(run); run = { l: s.level, line: piece }; }
     });
     paint(run);
-    function paint(q) { L.polyline(q.line, { className: `road ${cls(q.l)}${mine ? '' : ' other'}`, weight: mine ? 8 : 4, pane, interactive: false }).addTo(lines); }
+    function paint(q) { L.polyline(q.line, { className: `road ${cls(q.l)}${mine ? '' : ' other'}`, weight: mine ? 5.5 : 3.5, pane, interactive: false }).addTo(lines); }
     if (!mine) L.polyline(whole, { className: 'hit', weight: 26, pane: 'tap' }).on('click', () => choose(i)).addTo(lines);
   });
   paintSky();
@@ -173,19 +173,19 @@ function markers(all) {
   const put = (p, html, opt = {}) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }), keyboard: false, ...opt }).addTo(pins);
   const pts = plan.routes[now.r].points;
   for (const [p, name] of [[pts[0], plan.trip.from], [pts.at(-1), plan.trip.to]]) {
-    const q = at(p); const w = name.length * 10 + 30; const left = q.x + w > map.getSize().x - 8;
+    const q = at(p); const w = name.length * 8 + 24; const left = q.x + w > map.getSize().x - 8;
     put(p, `<div class="end${left ? ' left' : ''}">${esc(name)}</div>`, { interactive: false });
-    taken.push({ x: q.x + (left ? -w / 2 : w / 2), y: q.y, w, h: 30 });
+    taken.push({ x: q.x + (left ? -w / 2 : w / 2), y: q.y, w, h: 22 });
   }
   plan.routes.forEach((r, i) => {
-    const q = at(tags[i]); const w = Math.max(r.name.length * 8, 84) + 26;
+    const q = at(tags[i]); const w = Math.max(r.name.length * 6.6, 66) + 20;
     const x = Math.max(w / 2 + 6, Math.min(map.getSize().x - w / 2 - 6, q.x));
     // Slide up or down until the label is clear of the others.
-    const home = Math.max(128, Math.min(floor - 6, q.y));
-    const y = [0, -25, 25, -50, 50, -100, 100, -150, 150].map((o) => home + o).find((v) => v >= 128 && v <= floor - 6 && clear({ x, y: v }, w + 4, 48)) ?? home;
+    const home = Math.max(96, Math.min(floor - 6, q.y));
+    const y = [0, -20, 20, -38, 38, -76, 76, -114, 114].map((o) => home + o).find((v) => v >= 96 && v <= floor - 6 && clear({ x, y: v }, w + 4, 36)) ?? home;
     const spot = map.containerPointToLatLng([x, y]);
     put({ lat: spot.lat, lon: spot.lng }, `<button class="via ${cls(all[i].worst)}${i === now.r ? ' on' : ''}" aria-pressed="${i === now.r}">${esc(r.name)}<br>${dur(r.hours)}</button>`, { zIndexOffset: 500 }).on('click', () => choose(i));
-    taken.push({ x, y, w, h: 44 });
+    taken.push({ x, y, w, h: 34 });
   });
   // One sign per warned region that has room for it.
   for (const w of active()) {
@@ -193,8 +193,8 @@ function markers(all) {
       const box = L.latLngBounds(a); const c = box.getCenter();
       const q = map.latLngToContainerPoint(c);
       const wide = map.latLngToContainerPoint(box.getNorthEast()).x - map.latLngToContainerPoint(box.getSouthWest()).x;
-      if (wide < 50 || q.x < 24 || q.x > size.x - 24 || q.y < 126 || q.y > floor || !clear(q, 46, 42)) continue;
-      taken.push({ x: q.x, y: q.y, w: 44, h: 40 });
+      if (wide < 36 || q.x < 24 || q.x > size.x - 24 || q.y < 92 || q.y > floor || !clear(q, 32, 30)) continue;
+      taken.push({ x: q.x, y: q.y, w: 30, h: 28 });
       put({ lat: c.lat, lon: c.lng }, `<button class="sign ${esc(w.colour)}" aria-label="${esc(w.title)}">${icon(w.code === 'trafficWeather' ? 'car' : 'alert')}</button>`)
         .bindPopup(`<b>${dayName(w.from, 'short')} ${clock(w.from)} – ${dayName(w.to, 'short')} ${clock(w.to)}</b><br>${esc(w.text)}`, { autoPanPaddingTopLeft: [10, 90], autoPanPaddingBottomRight: [10, $('panel').offsetHeight + 10] });
     }
@@ -203,9 +203,9 @@ function markers(all) {
   const order = d.stops.map((s, i) => ({ s, i })).slice(1, -1).sort((a, b) => (b.s.level ?? 0) - (a.s.level ?? 0) || Math.abs(a.i - d.stops.length / 2) - Math.abs(b.i - d.stops.length / 2));
   for (const { s } of order) {
     if (s.level === null) continue;
-    const q = at(s.p); const w = Math.max(74, s.p.name.length * 7.5);
-    if (!clear(q, w + 6, 48)) continue;
-    taken.push({ x: q.x, y: q.y, w, h: 44 });
+    const q = at(s.p); const w = Math.max(56, s.p.name.length * 6.2);
+    if (!clear(q, w + 6, 36)) continue;
+    taken.push({ x: q.x, y: q.y, w, h: 34 });
     put(s.p, `<div class="pin ${cls(s.level)}"><b title="${esc(s.word)}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>`)
       .bindPopup(`<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${esc(s.word)}, ${deg(s.temp)}${s.mm >= 0.1 ? `<br>${s.mm.toFixed(1)} mm/h` : ''}${s.gust != null ? `<br>Gusts ${Math.round(s.gust)} m/s` : ''}${s.vis != null && s.vis < 5000 ? `<br>Visibility ${s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`}` : ''}${s.disputed ? '<br>FMI’s forecasts disagree' : ''}`, { autoPanPaddingTopLeft: [10, 90], autoPanPaddingBottomRight: [10, $('panel').offsetHeight + 10] });
   }

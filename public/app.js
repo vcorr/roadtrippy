@@ -91,11 +91,17 @@ function fit() {
 function bars() {
   const start = plan.routes[0].points[0];
   $('bars').className = '';
-  $('bars').innerHTML = ticks.filter((_, i) => i % 2 === 0).map((t) => {
+  const hours = ticks.filter((t) => t % HOUR === 0);
+  const lead = ticks[0] % HOUR ? '<u></u>' : ''; // the odd half hour before the first full one
+  $('bars').innerHTML = lead + hours.map((t) => {
     const d = (now.auto && bestRoad(plan.routes.map((_, i) => drive(plan, i, t)))) || drive(plan, now.r, t);
     const ok = d.covered >= 0.95;
-    return `<i class="${ok ? cls(d.worst) : 'lx'}${sunHeight(t, start.lat, start.lon) < -6 ? ' night' : ''}" style="height:${ok ? Math.min(100, 10 + 90 * Math.sqrt(d.risk / plan.routes[d.r].hours / 5)) : 5}%"></i>`;
+    const star = picks[0]?.depart === t && (now.auto || picks[0].r === now.r);
+    return `<i class="${ok ? cls(d.worst) : 'lx'}${star ? ' star' : ''}" style="--h:${ok ? Math.min(1, 0.1 + 0.9 * Math.sqrt(d.risk / plan.routes[d.r].hours / 5)).toFixed(3) : 0.05}"></i>`;
   }).join('');
+  // Daylight behind the bars: light by day, dark by night, blended through twilight.
+  const shade = (t) => Math.round(100 * Math.max(0, Math.min(1, -sunHeight(t, start.lat, start.lon) / 6)));
+  $('bars').style.background = `linear-gradient(90deg, ${ticks.map((t, i) => `color-mix(in srgb, var(--night) ${shade(t)}%, var(--day)) ${((100 * i) / (ticks.length - 1)).toFixed(1)}%`).join()}) content-box`;
 }
 
 let d; let queued = false;
@@ -121,6 +127,7 @@ function render() {
   // Warnings are counted by the time spent inside them, whatever else happens there.
   const inside = {};
   for (const s of d.stops) for (const n of new Set((s.warnings ?? []).map((k) => warnName(plan.warnings[k])))) inside[n] = (inside[n] ?? 0) + s.dt;
+  const dim = d.dark >= 0.1 ? `<span class="bit">${icon('night')}Dark ${dur(d.dark)}</span>` : '';
   const signs = Object.entries(inside).map(([n, h]) => `<span class="bit">${icon(n === SLIPPERY ? 'car' : 'alert')}${n} ${dur(h)}</span>`).join('');
   const via = (i) => esc(plan.routes[i].name);
   let road = '';
@@ -129,7 +136,7 @@ function render() {
     else if (now.r === best.r) road = `<span class="bit road-is">Best road: ${via(now.r)}</span>`;
     else road = `<button class="switch road-is">Switch to ${via(best.r)}: better</button>`;
   }
-  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.worst) : 'lx'}">${ok ? LEVELS[d.worst] : 'No forecast'}</span><span class="what">${ok ? road : ''}${signs}${bits || (ok && !signs ? '<span class="bit">No trouble on the way</span>' : '')}</span>`;
+  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.worst) : 'lx'}">${ok ? LEVELS[d.worst] : 'No forecast'}</span><span class="what">${ok ? road : ''}${signs}${bits || (ok && !signs ? '<span class="bit">No trouble on the way</span>' : '')}${ok ? dim : ''}</span>`;
 
   lines.clearLayers();
   all.forEach((x, i) => {
@@ -137,18 +144,17 @@ function render() {
     const pts = plan.routes[i].points;
     const whole = pts.flatMap((p) => p.line);
     const pane = mine ? 'chosen' : 'others';
-    L.polyline(whole, { className: 'casing', weight: mine ? 9 : 6, pane, interactive: false }).addTo(lines);
-    // Each point colours half the road on either side of it.
-    let run = null;
-    x.stops.forEach((s, k) => {
+    // Each point speaks for half the road on either side of it.
+    const runs = (of) => x.stops.reduce((out, s, k) => {
       const before = k ? pts[k].line.slice(Math.floor(pts[k].line.length / 2)) : [];
       const after = pts[k + 1]?.line ?? [];
       const piece = [...before, ...after.slice(0, Math.floor(after.length / 2) + 1)];
-      if (run && run.l === s.level) run.line.push(...piece);
-      else { if (run) paint(run); run = { l: s.level, line: piece }; }
-    });
-    paint(run);
-    function paint(q) { L.polyline(q.line, { className: `road ${cls(q.l)}${mine ? '' : ' other'}`, weight: mine ? 5.5 : 3.5, pane, interactive: false }).addTo(lines); }
+      if (out.at(-1)?.v === of(s)) out.at(-1).line.push(...piece); else out.push({ v: of(s), line: piece });
+      return out;
+    }, []);
+    if (mine) for (const q of runs((s) => Boolean(s.dark))) L.polyline(q.line, { className: `casing ${q.v ? 'dark' : 'lit'}`, weight: 11, pane, interactive: false }).addTo(lines);
+    else L.polyline(whole, { className: 'casing', weight: 6, pane, interactive: false }).addTo(lines);
+    for (const q of runs((s) => s.level)) L.polyline(q.line, { className: `road ${cls(q.v)}${mine ? '' : ' other'}`, weight: mine ? 5.5 : 3.5, pane, interactive: false }).addTo(lines);
     if (!mine) L.polyline(whole, { className: 'hit', weight: 26, pane: 'tap' }).on('click', () => choose(i)).addTo(lines);
   });
   paintSky();
@@ -215,7 +221,8 @@ function markers(all) {
 function paintSky() {
   const f = plan.field;
   if (sky) { sky.remove(); sky = null; }
-  $('skykey').textContent = '';
+  const dark = d.dark >= 0.1 ? '<span class="ring">Driven in the dark</span>' : '';
+  $('skykey').innerHTML = dark;
   if (!f?.points.length) return;
   const route = plan.routes[now.r].points;
   const pts = f.points.map((g) => {
@@ -228,7 +235,7 @@ function paintSky() {
     return { ...g, rain: kind === 'rain' || kind === 'thunder' ? wet : kind === 'sleet' ? wet / 2 : 0, snow: kind === 'snow' ? wet : kind === 'sleet' ? wet / 2 : 0, fog: Math.min(1, (w[2] ?? 0) / 2) };
   }).filter(Boolean);
   const has = (k) => pts.some((p) => p[k] > 0.2);
-  $('skykey').innerHTML = [['rain', 'Rain', '#5078dc'], ['snow', 'Snow', '#8255d7'], ['fog', 'Fog', '#6e7880']].filter(([k]) => has(k)).map(([, n, c]) => `<span style="--c:${c}">${n}</span>`).join('');
+  $('skykey').innerHTML = [['rain', 'Rain', '#5078dc'], ['snow', 'Snow', '#8255d7'], ['fog', 'Fog', '#6e7880']].filter(([k]) => has(k)).map(([, n, c]) => `<span style="--c:${c}">${n}</span>`).join('') + dark;
   if (!pts.length) return;
   const la = f.points.map((p) => p.lat); const lo = f.points.map((p) => p.lon);
   const pad = f.step;

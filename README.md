@@ -4,6 +4,8 @@ When should we leave, and which way should we go? Type the trip in plain words, 
 
 > I want to drive to Kajaani from Tampere in the next 3 days. When should I go and which route?
 
+The answer is a map. Each road is coloured by how it would drive, with rain (blue), snow (violet), fog (grey) and FMI's warning areas painted on it.
+
 RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. Finland only, because that is where the data is good.
 
 ## Run it
@@ -27,6 +29,9 @@ npm test
 | Official warnings, by area | FMI CAP feed | 5 days |
 | Road-surface forecast, main roads | Fintraffic / Digitraffic | about 12 hours |
 | Roads and driving times | GraphHopper | |
+| Coastline and lakes | [Natural Earth](https://www.naturalearthdata.com/), public domain, simplified into `public/base.json` | |
+
+The map is drawn with [Leaflet](https://leafletjs.com/), kept in `public/vendor`. No tile service is needed.
 
 ## How a drive is judged
 
@@ -40,6 +45,7 @@ An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3 and e
 
 ## Limits
 
+- Flood warnings are not included: FMI's app shows them, but they are not in the CAP feed used here.
 - Trip sentences are read by rules, not by an AI model. Inflected Finnish names work for the places in `lib/places.js`; others work in basic form ("from X to Y").
 - Driving times assume no stops and ignore the weather.
 - The day-ahead ranking does not know about ploughing, salting or traffic.

@@ -127,7 +127,7 @@ export function drive(plan, r, depart) {
       if (g.dark) dark += dt;
       if (g.disputed) disputed += dt;
     }
-    return { ...g, p, ms };
+    return { ...g, p, ms, dt };
   });
   const covered = route.hours ? known / route.hours : 0;
   return { r, depart, arrive: depart + route.hours * HOUR, stops, risk, worst, dark, disputed, covered, hoursAt, score: risk + PER_HOUR * route.hours + PER_DARK_HOUR * dark };

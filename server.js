@@ -4,7 +4,7 @@ import { Ask, plan } from './lib/plan.js';
 
 try { process.loadEnvFile(new URL('.env', import.meta.url)); } catch { /* no .env: use the environment */ }
 const KEY = process.env.GRAPHHOPPER_API_KEY;
-const FILES = { '/': ['index.html', 'text/html'], '/style.css': ['style.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'], '/core.js': ['core.js', 'text/javascript'] };
+const FILES = { '/': ['index.html', 'text/html'], '/style.css': ['style.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'], '/core.js': ['core.js', 'text/javascript'], '/base.json': ['base.json', 'application/json'], '/vendor/leaflet.js': ['vendor/leaflet.js', 'text/javascript'], '/vendor/leaflet.css': ['vendor/leaflet.css', 'text/css'] };
 
 const json = (res, code, body) => res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(body));
 

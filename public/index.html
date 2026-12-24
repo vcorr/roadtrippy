@@ -4,44 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RoadTrippy</title>
-<meta name="claude:search" content="A road trip weather planner for Finland. Type a trip in plain words and it ranks the best departure times and routes, with a slider that recolours each road by the weather met on the way. Blue road-sign look with a route map and an hour-by-hour drive timeline.">
+<meta name="claude:search" content="A road trip weather map of Finland. Type a trip in plain words and the map shows each road coloured by driving conditions, with rain, snow and fog painted where you would meet them. Drag the departure slider to move the weather off your route.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <p class="brand">RoadTrippy</p>
-    <form id="ask">
-      <label for="q">Where are you going, and when could you leave?</label>
-      <div class="field">
-        <textarea id="q" rows="2" maxlength="300" enterkeyhint="go" placeholder="To Kajaani from Tampere, Saturday or Sunday"></textarea>
-        <button id="go">Find the best drive</button>
-      </div>
-      <p id="status" role="status"></p>
-    </form>
-    <div id="answer" aria-live="polite"></div>
+<h1 class="sr">RoadTrippy</h1>
+<main id="map" aria-label="Map of the routes and the weather on them"></main>
+<form id="ask">
+  <input id="q" aria-label="Your trip, in your own words" maxlength="300" enterkeyhint="search" autocomplete="off" placeholder="Tampere to Kajaani, Sat or Sun">
+  <button id="go" aria-label="Find the best drive"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button>
+</form>
+<p id="status" role="status"></p>
+<section id="panel" aria-label="Departure" hidden>
+  <div id="picks" role="group" aria-label="Best departures"></div>
+  <div id="now" aria-live="polite"></div>
+  <div id="time">
+    <div id="bars"></div>
+    <input id="slider" type="range" step="1" aria-label="Departure time">
+    <div id="days"></div>
   </div>
-</header>
-<main class="wrap" id="result" hidden>
-  <section aria-label="Best alternatives"><div id="picks"></div></section>
-  <section>
-    <h2>Move your departure</h2>
-    <p class="hint">Each row is a road, each bar a departure hour. Taller and redder means worse weather on the way.</p>
-    <div id="strips">
-      <div id="rows"></div>
-      <input id="slider" type="range" step="1" aria-label="Departure time">
-      <div id="days"></div>
-    </div>
-    <p id="chosen" aria-live="polite"></p>
-  </section>
-  <section class="two">
-    <div><h2 id="maptitle">The road</h2><svg id="map" role="img" aria-label="Map of the routes, coloured by driving conditions"></svg>
-      <ul class="key"><li class="l0">Good</li><li class="l1">Take care</li><li class="l2">Poor</li><li class="l3">Avoid</li></ul></div>
-    <div><h2>What you will meet</h2><ol id="drive"></ol></div>
-  </section>
-  <footer id="foot"></footer>
-</main>
+  <p id="credit"><button id="more">Warnings and sources</button><span>FMI, Fintraffic, GraphHopper, © OpenStreetMap</span></p>
+</section>
+<dialog id="info" aria-label="Warnings and sources"><div id="infotext"></div><button id="close">Close</button></dialog>
+<script src="vendor/leaflet.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

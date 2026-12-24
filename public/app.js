@@ -1,167 +1,293 @@
-import { HOUR, LEVELS, TZ, clock, dayKey, dayName, drive, recommend, sunHeight, troubles } from './core.js';
+/* global L */
+import { HOUR, LEVELS, TZ, clock, dayKey, dayName, drive, kindOf, recommend, sunHeight } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const cls = (l) => (l === null ? 'lx' : `l${l}`);
-const dur = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
-const deg = (t) => `${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}`;
+const deg = (t) => { const n = Math.round(t); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}°`; };
+const dur = (h) => { const m = Math.round(h * 60); const r = Math.max(5, Math.round(m / 5) * 5); return r < 60 ? `${r} min` : `${Math.floor(r / 60)} h${r % 60 ? ` ${r % 60} min` : ''}`; };
 const store = { get: () => { try { return localStorage.getItem('trip'); } catch { return null; } }, set: (v) => { try { localStorage.setItem('trip', v); } catch { /* private mode */ } } };
-
-let plan; let picks = []; let now = { r: 0, depart: 0 }; let ticks = [];
 const HALF = HOUR / 2;
 
-/** One plain sentence about the weather on a drive. */
-function sum(d) {
-  const temps = d.stops.filter((s) => s.level !== null).map((s) => Math.round(s.temp));
-  const range = temps.length ? `${deg(Math.min(...temps))} to ${deg(Math.max(...temps))} °C` : '';
-  if (d.covered < 0.95) return `The forecast does not cover this whole drive. ${range}`;
-  const t = troubles(d).sort((a, b) => b.level - a.level || (b.to - b.from) - (a.to - a.from));
-  if (!t.length) return `No trouble forecast along the way, ${range}.`;
-  const where = (x) => `${x.word.toLowerCase()} ${clock(x.from) === clock(x.to) ? `around ${clock(x.from)}` : `${clock(x.from)}–${clock(x.to)}`}${x.start ? ` near ${x.start}` : ''}`;
-  const s = t.slice(0, 2).map(where).join(', then ');
-  return `${s[0].toUpperCase()}${s.slice(1)}${t.length > 2 ? `, and ${t.length - 2} more` : ''}. ${range}.`;
+const CLOUD = '<path d="M7 15a4 4 0 1 1 .8-7.9A5 5 0 0 1 17.300 8.500 3.300 3.300 0 0 1 17 15z"/>';
+const ICON = {
+  clear: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>',
+  night: '<path d="M19 14.500A7.500 7.500 0 1 1 9.500 5a6 6 0 0 0 9.500 9.500z"/>',
+  cloudy: `<g transform="translate(0 2)">${CLOUD}</g>`,
+  rain: `${CLOUD}<path d="m9 18-1 3M13 18l-1 3M17 18l-1 3"/>`,
+  sleet: `${CLOUD}<path d="m9 18-1 3M16.500 18l-1 3M12.500 19.500h.01"/>`,
+  snow: `${CLOUD}<path stroke-width="2.600" d="M8 18.500h.01M12 20.500h.01M16 18.500h.01"/>`,
+  thunder: `${CLOUD}<path d="m13 15-2.500 3.500h3L11 22"/>`,
+  fog: '<path d="M4 7h12M8 11h12M4 15h13M8 19h9"/>',
+  ice: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',
+  wind: '<path d="M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7"/>',
+  car: '<path d="M5 10l1.800-4.500h10.400L19 10M4 10h16v4.500H4zM7 12.300h.01M17 12.300h.01M7 17c2 1-2 2.500 0 4.500M17 17c2 1-2 2.500 0 4.500"/>',
+  alert: '<path d="M12 4 3 20h18zM12 10v4M12 17h.01"/>',
+};
+const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
+/** The picture for a graded point: what matters most there. */
+function iconFor(s) {
+  const w = s.word.toLowerCase();
+  if (/fog|visib/.test(w)) return 'fog';
+  if (/ice|surface/.test(w)) return 'ice';
+  if (/gust/.test(w)) return 'wind';
+  if (/warning/.test(w) && s.kind === 'cloudy') return 'alert';
+  if (s.kind === 'clear') return s.dark ? 'night' : 'clear';
+  return ICON[s.kind] ? s.kind : 'cloudy';
 }
 
-const when = (d) => `${dayName(d.depart)} ${clock(d.depart)}`;
+// The map: drawn from our own coastline and lakes, so it needs no tile service.
+const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 4, maxZoom: 11, zoomSnap: 0.25, maxBounds: [[56, 10], [73, 40]] }).setView([64.5, 26], 5);
+if (matchMedia('(min-width:760px)').matches) L.control.zoom({ position: 'topright' }).addTo(map);
+for (const [name, z] of [['warn', 340], ['wx', 350], ['others', 410], ['chosen', 420], ['tap', 430]]) map.createPane(name).style.zIndex = z;
+map.getPane('wx').style.pointerEvents = 'none';
+fetch('base.json').then((r) => r.json()).then((b) => {
+  const add = (rings, className) => L.polygon(rings, { className, fillOpacity: 1, interactive: false, smoothFactor: 0.6, pane: 'tilePane', renderer: base }).addTo(map);
+  add(b.land.map((r) => [r]), 'land'); add(b.finland.map((r) => [r]), 'finland'); add(b.lakes, 'lake');
+});
+const base = L.svg({ pane: 'tilePane', padding: 0.5 });
+const lines = L.layerGroup().addTo(map);
+const areas = L.layerGroup().addTo(map);
+const pins = L.layerGroup().addTo(map);
+let sky; let plan; let picks = []; let now; let ticks = []; let tags = [];
 
 function show(p) {
   plan = p;
   picks = recommend(p);
   const first = Math.max(p.now, p.trip.days[0]);
-  const last = p.trip.days.at(-1) + 23.5 * HOUR;
   ticks = [];
-  for (let t = Math.ceil(first / HALF) * HALF; t <= last; t += HALF) ticks.push(t);
+  for (let t = Math.ceil(first / HALF) * HALF; t <= p.trip.days.at(-1) + 23.5 * HOUR; t += HALF) ticks.push(t);
+  now = picks[0] ? { r: picks[0].r, depart: picks[0].depart } : { r: 0, depart: ticks[0] };
   $('slider').max = ticks.length - 1;
-  $('result').hidden = false;
-
-  if (!picks.length) {
-    $('answer').innerHTML = '<h1>No forecast for that yet</h1><p>None of these departures is fully covered. Try nearer days.</p>';
-    $('picks').innerHTML = '';
-    now = { r: 0, depart: ticks[0] };
-  } else {
-    const b = picks[0];
-    const same = picks.find((d) => d.r !== b.r && dayKey(d.depart) === dayKey(b.depart));
-    const tie = same && Math.abs(same.risk - b.risk) < 0.25 ? ` The road ${p.routes[same.r].name} is just as good.` : '';
-    const doubt = b.disputed >= 0.5 ? ` FMI’s two forecasts disagree about rain or snow for ${dur(b.disputed)} of it, so check again before you go.` : '';
-    $('answer').innerHTML = `<h1>${b.worst > 1 ? 'Least bad' : 'Leave'}: ${esc(when(b))}, ${esc(p.routes[b.r].name)}</h1><p>${esc(p.trip.from)} to ${esc(p.trip.to)}, arriving ${clock(b.arrive)} without stops. ${esc(sum(b))}${esc(tie)}${esc(doubt)}</p>`;
-    $('picks').innerHTML = picks.map((d, i) => `<button class="pick" id="pick${i}" data-i="${i}"><b>${esc(when(d))}</b><span>${esc(p.routes[d.r].name)}, ${p.routes[d.r].km} km, ${dur(p.routes[d.r].hours)}</span><div class="badge ${cls(d.worst)}">${i === 0 ? 'Best: ' : ''}${LEVELS[d.worst].toLowerCase()}</div><span>${esc(sum(d))}</span></button>`).join('');
-    now = { r: b.r, depart: b.depart };
-  }
-  strips();
-  const list = p.warnings.map((w) => `<p><strong>${esc(w.title)}.</strong> ${esc(w.text)}</p>`).join('');
-  const miss = p.missing.length ? `<p><strong>Not checked, because the service did not answer: ${esc(p.missing.join(', '))}.</strong></p>` : '';
-  const stamp = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(p.now);
-  $('foot').innerHTML = `${list}${miss}<p>Forecast fetched ${stamp}. A colour is a guide, not a guarantee: look at the road before you trust it.</p><p>Weather and warnings: <a href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a>, CC BY 4.0. Road surface, about 12 hours ahead: <a href="https://www.digitraffic.fi/en/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Routes: <a href="https://www.graphhopper.com/">GraphHopper</a>, © OpenStreetMap contributors.</p>`;
+  $('panel').hidden = false;
+  $('status').textContent = picks.length ? '' : 'No full forecast for those days yet.';
+  $('picks').innerHTML = picks.map((d, i) => `<button class="pick ${cls(d.worst)}" id="pick${i}" data-i="${i}">${i ? '' : 'Best: '}${dayName(d.depart, 'short')} ${clock(d.depart)} ${esc(p.routes[d.r].name)}</button>`).join('');
+  const groups = [];
+  for (const t of ticks) { if (groups.at(-1)?.k === dayKey(t)) groups.at(-1).n++; else groups.push({ k: dayKey(t), n: 1, t }); }
+  $('days').innerHTML = groups.map((g) => `<span style="flex:${g.n}">${g.n > 8 ? dayName(g.t, 'short') : ''}</span>`).join('');
+  tags = p.routes.map((r, i) => labelSpot(p, r, i));
+  about();
+  fit();
+  bars();
   update();
 }
 
-function strips() {
-  const hours = ticks.filter((_, i) => i % 2 === 0);
-  $('rows').innerHTML = plan.routes.map((r, i) => {
-    const bars = hours.map((t) => {
-      const d = drive(plan, i, t);
-      const known = d.covered >= 0.95;
-      const p = r.points[0];
-      return `<i class="${known ? cls(d.worst) : 'lx'}${sunHeight(t, p.lat, p.lon) < -6 ? ' night' : ''}" style="height:${known ? Math.min(100, 8 + 92 * Math.sqrt(d.risk / r.hours / 5)) : 4}%"></i>`;
-    }).join('');
-    return `<button class="row" id="road${i}" data-r="${i}"><span class="nm">${esc(r.name)}, ${r.km} km${r.roads.length ? `, road${r.roads.length > 1 ? 's' : ''} ${esc(r.roads.join(', '))}` : ''}</span><span class="bars">${bars}</span></button>`;
-  }).join('') + '<div id="line"></div>';
-  const groups = [];
-  for (const t of ticks) { if (groups.at(-1)?.k === dayKey(t)) groups.at(-1).n++; else groups.push({ k: dayKey(t), n: 1, t }); }
-  $('days').innerHTML = groups.map((g) => `<span style="flex:${g.n}">${g.n > 8 ? dayName(g.t, groups.length > 4 ? 'short' : 'long') : ''}</span>`).join('');
+/** Where a road is furthest from the others: the clearest place to name it. */
+function labelSpot(p, r, i) {
+  const rest = p.routes.filter((_, j) => j !== i).flatMap((x) => x.points);
+  if (!rest.length) return r.points[Math.floor(r.points.length / 2)];
+  const gap = (a) => Math.min(...rest.map((b) => (a.lat - b.lat) ** 2 + ((a.lon - b.lon) * 0.45) ** 2));
+  return r.points.map((a) => ({ a, g: gap(a) })).sort((x, y) => y.g - x.g)[0].a;
 }
 
-function update() {
-  const d = drive(plan, now.r, now.depart);
+function fit() {
+  const all = plan.routes.flatMap((r) => r.points.map((x) => [x.lat, x.lon]));
+  map.fitBounds(all, { paddingTopLeft: [46, 92], paddingBottomRight: [46, $('panel').offsetHeight + 40], animate: false });
+}
+
+function bars() {
   const r = plan.routes[now.r];
-  const i = Math.max(0, ticks.indexOf(now.depart));
-  $('slider').value = i;
-  $('slider').setAttribute('aria-valuetext', `${when(d)}, ${LEVELS[d.worst]}`);
-  $('line').style.cssText = `left:calc(${(i / Math.max(1, ticks.length - 1)) * 100}% + ${15 - (30 * i) / Math.max(1, ticks.length - 1)}px);height:${$('rows').offsetHeight + 8}px`;
-  document.querySelectorAll('.row').forEach((e) => e.setAttribute('aria-pressed', +e.dataset.r === now.r));
-  document.querySelectorAll('.pick').forEach((e) => { const x = picks[e.dataset.i]; e.setAttribute('aria-pressed', x.r === now.r && x.depart === now.depart); });
-  const known = d.covered >= 0.95;
-  $('chosen').innerHTML = `<strong>Leave ${esc(when(d))}, arrive ${clock(d.arrive)}${dayKey(d.arrive) !== dayKey(d.depart) ? ` on ${dayName(d.arrive)}` : ''}.</strong> <span class="badge ${known ? cls(d.worst) : 'lx'}">${known ? LEVELS[d.worst] : 'Unknown'}</span>. ${esc(sum(d))}${d.dark >= 0.25 ? ` ${dur(d.dark)} in the dark.` : ''}`;
-  $('maptitle').textContent = `The road ${r.name}`;
-  const end = d.stops.length - 1;
-  const named = (s, k) => (k === 0 ? plan.trip.from : k === end ? plan.trip.to : s.p.name);
-  // Keep a point if it is a new place or the conditions change there.
-  const kept = d.stops.filter((s, k) => {
-    const last = d.stops[k - 1];
-    return k === 0 || k === end || s.word !== last.word || (s.p.name && s.p.name !== last.p.name && s.p.name !== plan.trip.to);
-  });
-  let shown = '';
-  $('drive').innerHTML = kept.map((s) => {
-    const place = named(s, d.stops.indexOf(s));
-    const name = place && place !== shown ? place : `${s.p.km} km`;
-    shown = place;
-    const bits = s.level === null ? [] : [s.word !== s.sky ? s.sky.toLowerCase() : '', s.mm >= 0.1 ? `${s.mm.toFixed(1)} mm/h` : '', s.gust != null ? `gusts ${Math.round(s.gust)} m/s` : '', s.vis != null && s.vis < 5000 ? `visibility ${s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${(s.vis / 1000).toFixed(0)} km`}` : '', s.disputed ? 'forecasts disagree' : '', s.dark ? 'dark' : ''].filter(Boolean);
-    return `<li class="${cls(s.level)}"><span class="t">${clock(s.ms)}</span><span class="dot"></span><span>${esc(name)}: ${esc(s.word.toLowerCase())}<small>${esc(bits.join(', '))}</small></span><span class="deg">${s.level === null ? '' : `${deg(Math.round(s.temp))}°`}</span></li>`;
+  $('bars').className = '';
+  $('bars').innerHTML = ticks.filter((_, i) => i % 2 === 0).map((t) => {
+    const d = drive(plan, now.r, t);
+    const ok = d.covered >= 0.95;
+    return `<i class="${ok ? cls(d.worst) : 'lx'}${sunHeight(t, r.points[0].lat, r.points[0].lon) < -6 ? ' night' : ''}" style="height:${ok ? Math.min(100, 10 + 90 * Math.sqrt(d.risk / r.hours / 5)) : 5}%"></i>`;
   }).join('');
-  draw(d);
 }
 
-function draw(d) {
-  const svg = $('map');
-  const W = svg.clientWidth; const H = svg.clientHeight;
-  if (!W || !plan) return;
-  const all = plan.routes.flatMap((r) => r.points.flatMap((p) => p.line));
-  const k = Math.cos((all[0][0] * Math.PI) / 180);
-  const xs = all.map((c) => c[1] * k); const ys = all.map((c) => c[0]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const pad = { x: 70, y: 28 };
-  const z = Math.min((W - 2 * pad.x) / (x1 - x0 || 1), (H - 2 * pad.y) / (y1 - y0 || 1));
-  const pt = ([lat, lon]) => [W / 2 + (lon * k - (x0 + x1) / 2) * z, H / 2 - (lat - (y0 + y1) / 2) * z];
-  const path = (line) => 'M' + line.map((c) => pt(c).map((v) => v.toFixed(1)).join(' ')).join('L');
-  const road = (i, stops, wide) => plan.routes[i].points.slice(1).map((p, j) => `<path class="${wide ? cls(stops[j + 1].level) : 'lx'}" stroke-width="${wide ? 8 : 4}" d="${path(p.line)}"/>`).join('');
-  let out = plan.routes.map((_, i) => (i === now.r ? '' : road(i))).join('') + road(now.r, d.stops, true);
+let d; let queued = false;
+function update() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; render(); });
+}
+function render() {
+  const all = plan.routes.map((_, i) => drive(plan, i, now.depart));
+  d = all[now.r];
+  $('slider').value = ticks.indexOf(now.depart);
+  $('slider').setAttribute('aria-valuetext', `${dayName(d.depart)} ${clock(d.depart)}, ${LEVELS[d.worst]}`);
+  document.querySelectorAll('.pick').forEach((e) => { const x = picks[e.dataset.i]; e.setAttribute('aria-pressed', x.r === now.r && x.depart === now.depart); });
+
+  const ok = d.covered >= 0.95;
+  const time = {};
+  for (const s of d.stops) if (s.level > 0) { const w = (time[s.word] ??= { h: 0, s, l: s.level }); w.h += s.dt; }
+  const bits = Object.entries(time).sort((a, b) => b[1].l - a[1].l || b[1].h - a[1].h).slice(0, 3)
+    .map(([w, x]) => `<span class="bit">${icon(iconFor(x.s))}${esc(w)} ${dur(x.h)}</span>`).join('');
+  const official = [...new Set(d.stops.flatMap((s) => s.warnings ?? []))].map((k) => plan.warnings[k]);
+  const signs = official.map((w) => `<span class="bit">${icon(w.code === 'trafficWeather' ? 'car' : 'alert')}${w.code === 'trafficWeather' ? 'Slippery road warning' : 'FMI warning'}</span>`).join('');
+  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.worst) : 'lx'}">${ok ? LEVELS[d.worst] : 'No forecast'}</span><span class="what">${signs}${bits || (ok && !signs ? '<span class="bit">No trouble on the way</span>' : '')}</span>`;
+
+  lines.clearLayers();
+  all.forEach((x, i) => {
+    const mine = i === now.r;
+    const pts = plan.routes[i].points;
+    const whole = pts.flatMap((p) => p.line);
+    const pane = mine ? 'chosen' : 'others';
+    L.polyline(whole, { className: 'casing', weight: mine ? 13 : 7, pane, interactive: false }).addTo(lines);
+    // Each point colours half the road on either side of it.
+    let run = null;
+    x.stops.forEach((s, k) => {
+      const before = k ? pts[k].line.slice(Math.floor(pts[k].line.length / 2)) : [];
+      const after = pts[k + 1]?.line ?? [];
+      const piece = [...before, ...after.slice(0, Math.floor(after.length / 2) + 1)];
+      if (run && run.l === s.level) run.line.push(...piece);
+      else { if (run) paint(run); run = { l: s.level, line: piece }; }
+    });
+    paint(run);
+    function paint(q) { L.polyline(q.line, { className: `road ${cls(q.l)}${mine ? '' : ' other'}`, weight: mine ? 8 : 4, pane, interactive: false }).addTo(lines); }
+    if (!mine) L.polyline(whole, { className: 'hit', weight: 26, pane: 'tap' }).on('click', () => choose(i)).addTo(lines);
+  });
+  paintSky();
+  paintWarnings();
+  markers(all);
+}
+
+/** Official warnings in force at some time during this drive. */
+const active = () => plan.warnings.filter((w) => w.from <= d.arrive && w.to >= d.depart);
+function paintWarnings() {
+  areas.clearLayers();
+  for (const w of active()) for (const a of w.areas) L.polygon(a, { className: `warn ${esc(w.colour)}`, pane: 'warn', interactive: false, smoothFactor: 0.5 }).addTo(areas);
+}
+
+function markers(all) {
+  if (!d) return;
+  pins.clearLayers();
   const taken = [];
-  const label = (p, force) => {
-    const [x, y] = pt([p.lat, p.lon]);
-    const right = x < W * 0.6;
-    const w = p.name.length * 8 + 14;
-    const box = right ? [x, x + w] : [x - w, x];
-    if (!p.name || (!force && taken.some((b) => Math.abs(b[2] - y) < 20 && box[0] < b[1] && box[1] > b[0]))) return;
-    taken.push([...box, y]);
-    out += `<circle cx="${x}" cy="${y}" r="${force ? 6 : 3.5}" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/><text x="${x + (right ? 12 : -12)}" y="${y + 5}" text-anchor="${right ? 'start' : 'end'}">${esc(p.name)}</text>`;
-  };
-  const mine = plan.routes[now.r].points;
-  label({ ...mine[0], name: plan.trip.from }, true);
-  label({ ...mine.at(-1), name: plan.trip.to }, true);
-  const seen = new Set([plan.trip.from, plan.trip.to, mine[0].name, mine.at(-1).name]);
-  mine.forEach((p, i) => { if (i % 2 === 0 && !seen.has(p.name)) { seen.add(p.name); label(p); } });
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = out;
+  const at = (p) => map.latLngToContainerPoint([p.lat, p.lon]);
+  const clear = (q, w, h) => taken.every((t) => Math.abs(t.x - q.x) > (t.w + w) / 2 || Math.abs(t.y - q.y) > (t.h + h) / 2);
+  const put = (p, html, opt = {}) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }), keyboard: false, ...opt }).addTo(pins);
+  const pts = plan.routes[now.r].points;
+  for (const [p, name] of [[pts[0], plan.trip.from], [pts.at(-1), plan.trip.to]]) {
+    const q = at(p); const w = name.length * 10 + 30; const left = q.x + w > map.getSize().x - 8;
+    put(p, `<div class="end${left ? ' left' : ''}">${esc(name)}</div>`, { interactive: false });
+    taken.push({ x: q.x + (left ? -w / 2 : w / 2), y: q.y, w, h: 30 });
+  }
+  plan.routes.forEach((r, i) => {
+    const q = at(tags[i]); const w = Math.max(r.name.length * 8, 84) + 26;
+    const x = Math.max(w / 2 + 6, Math.min(map.getSize().x - w / 2 - 6, q.x));
+    // Slide up or down until the label is clear of the others.
+    const y = [0, -50, 50, -100, 100, -150, 150].map((o) => q.y + o).find((v) => clear({ x, y: v }, w + 4, 48)) ?? q.y;
+    const spot = map.containerPointToLatLng([x, y]);
+    put({ lat: spot.lat, lon: spot.lng }, `<button class="via ${cls(all[i].worst)}${i === now.r ? ' on' : ''}" aria-pressed="${i === now.r}">${esc(r.name)}<br>${dur(r.hours)}</button>`, { zIndexOffset: 500 }).on('click', () => choose(i));
+    taken.push({ x, y, w, h: 44 });
+  });
+  // One sign per warned region that has room for it.
+  const size = map.getSize(); const floor = size.y - $('panel').offsetHeight - 20;
+  for (const w of active()) {
+    for (const a of w.areas) {
+      const box = L.latLngBounds(a); const c = box.getCenter();
+      const q = map.latLngToContainerPoint(c);
+      const wide = map.latLngToContainerPoint(box.getNorthEast()).x - map.latLngToContainerPoint(box.getSouthWest()).x;
+      if (wide < 50 || q.x < 24 || q.x > size.x - 24 || q.y < 100 || q.y > floor || !clear(q, 46, 42)) continue;
+      taken.push({ x: q.x, y: q.y, w: 44, h: 40 });
+      put({ lat: c.lat, lon: c.lng }, `<button class="sign ${esc(w.colour)}" aria-label="${esc(w.title)}">${icon(w.code === 'trafficWeather' ? 'car' : 'alert')}</button>`)
+        .bindPopup(`<b>${dayName(w.from, 'short')} ${clock(w.from)} – ${dayName(w.to, 'short')} ${clock(w.to)}</b><br>${esc(w.text)}`, { autoPanPaddingTopLeft: [10, 90], autoPanPaddingBottomRight: [10, $('panel').offsetHeight + 10] });
+    }
+  }
+  // Trouble first, then fill the gaps so the whole road is described.
+  const order = d.stops.map((s, i) => ({ s, i })).slice(1, -1).sort((a, b) => (b.s.level ?? 0) - (a.s.level ?? 0) || Math.abs(a.i - d.stops.length / 2) - Math.abs(b.i - d.stops.length / 2));
+  for (const { s } of order) {
+    if (s.level === null) continue;
+    const q = at(s.p); const w = Math.max(74, s.p.name.length * 7.5);
+    if (!clear(q, w + 6, 48)) continue;
+    taken.push({ x: q.x, y: q.y, w, h: 44 });
+    put(s.p, `<div class="pin ${cls(s.level)}"><b title="${esc(s.word)}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>`)
+      .bindPopup(`<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${esc(s.word)}, ${deg(s.temp)}${s.mm >= 0.1 ? `<br>${s.mm.toFixed(1)} mm/h` : ''}${s.gust != null ? `<br>Gusts ${Math.round(s.gust)} m/s` : ''}${s.vis != null && s.vis < 5000 ? `<br>Visibility ${s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`}` : ''}${s.disputed ? '<br>FMI’s forecasts disagree' : ''}`, { autoPanPaddingTopLeft: [10, 90], autoPanPaddingBottomRight: [10, $('panel').offsetHeight + 10] });
+  }
+}
+
+/** Rain, snow and fog, each spot shown as it will be when the car is nearest to it. */
+function paintSky() {
+  const f = plan.field;
+  if (sky) { sky.remove(); sky = null; }
+  if (!f?.points.length) return;
+  const route = plan.routes[now.r].points;
+  const pts = f.points.map((g) => {
+    let best = Infinity; let h = 0;
+    for (const p of route) { const q = (p.lat - g.lat) ** 2 + ((p.lon - g.lon) * 0.45) ** 2; if (q < best) { best = q; h = p.h; } }
+    const w = g.w[Math.round((now.depart + h * HOUR - plan.start) / HOUR)];
+    if (!w || w[1] == null) return null;
+    const kind = kindOf(w[1]);
+    const wet = ['rain', 'thunder', 'sleet', 'snow'].includes(kind) ? Math.min(1, 0.35 + Math.sqrt(w[0] ?? 0) * 0.5) : 0;
+    return { ...g, rain: kind === 'rain' || kind === 'thunder' ? wet : kind === 'sleet' ? wet / 2 : 0, snow: kind === 'snow' ? wet : kind === 'sleet' ? wet / 2 : 0, fog: Math.min(1, (w[2] ?? 0) / 2) };
+  }).filter(Boolean);
+  if (!pts.length) return;
+  const la = f.points.map((p) => p.lat); const lo = f.points.map((p) => p.lon);
+  const pad = f.step;
+  const [s, n, w, e] = [Math.min(...la) - pad, Math.max(...la) + pad, Math.min(...lo) - pad * 2.1, Math.max(...lo) + pad * 2.1];
+  const merc = (y) => Math.log(Math.tan(Math.PI / 4 + (y * Math.PI) / 360));
+  const W = 56; const H = 72;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); const img = x.createImageData(W, H);
+  const [top, bottom] = [merc(n), merc(s)];
+  const reach = (f.step * 1.5) ** 2;
+  for (let j = 0; j < H; j++) {
+    const lat = (Math.atan(Math.exp(top + ((bottom - top) * (j + 0.5)) / H)) * 360) / Math.PI - 90;
+    for (let i = 0; i < W; i++) {
+      const lon = w + ((e - w) * (i + 0.5)) / W;
+      let [sum, rain, snow, fog] = [0, 0, 0, 0];
+      for (const p of pts) {
+        const q = (p.lat - lat) ** 2 + ((p.lon - lon) / 2.1) ** 2;
+        if (q > reach) continue;
+        const k = (1 - q / reach) ** 2; sum += k; rain += k * p.rain; snow += k * p.snow; fog += k * p.fog;
+      }
+      if (!sum) continue;
+      const rim = Math.min(i + 0.5, W - i - 0.5, (j + 0.5) * (W / H), (H - j - 0.5) * (W / H)) / (W * 0.16);
+      const edge = Math.min(1, sum / 0.7) * Math.min(1, rim) ** 1.5;
+      [rain, snow, fog] = [rain / sum, snow / sum, fog / sum];
+      const a = Math.max(rain, snow, fog); const t = rain + snow + fog || 1;
+      const o = (j * W + i) * 4;
+      // rain blue, snow violet, fog grey
+      for (const [k, v] of [[0, [20, 130, 110]], [1, [90, 85, 120]], [2, [215, 215, 128]]]) img.data[o + k] = (v[0] * rain + v[1] * snow + v[2] * fog) / t;
+      img.data[o + 3] = 185 * a * edge;
+    }
+  }
+  x.putImageData(img, 0, 0);
+  sky = L.imageOverlay(c.toDataURL(), [[s, w], [n, e]], { pane: 'wx', interactive: false }).addTo(map);
+}
+
+function choose(i) { now.r = i; bars(); update(); }
+
+function about() {
+  const stamp = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(plan.now);
+  $('more').textContent = plan.warnings.length ? `${plan.warnings.length} warning${plan.warnings.length > 1 ? 's' : ''}` : 'Sources';
+  $('infotext').innerHTML = `${plan.warnings.map((w) => `<p><strong>${esc(w.title)}</strong><br>${esc(w.text)}</p>`).join('')}${plan.missing.length ? `<p><strong>Not available just now: ${esc(plan.missing.join(', '))}.</strong></p>` : ''}
+  <p>On the map, blue is rain, violet is snow and grey is fog, each as it will be when you are nearest to it.</p>
+  <p>Forecast fetched ${stamp}. A guide, not a guarantee.</p>
+  <p><a href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a> and <a href="https://www.digitraffic.fi/en/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Routes by <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Coastline and lakes from Natural Earth.</p>`;
 }
 
 async function ask(q) {
   $('go').disabled = true;
-  $('status').textContent = 'Reading the forecast along every road…';
+  $('status').textContent = 'Checking every road…';
   try {
     const res = await fetch(`/api/plan?q=${encodeURIComponent(q)}`);
     const body = await res.json();
     if (!res.ok) throw new Error(body.error);
-    $('status').textContent = '';
     store.set(q);
     show(body);
   } catch (e) {
-    $('status').textContent = e instanceof TypeError || e instanceof SyntaxError ? 'I could not reach the server. Try again in a moment.' : e.message;
+    $('status').textContent = e instanceof TypeError || e instanceof SyntaxError ? 'No answer from the server. Try again.' : e.message;
   } finally { $('go').disabled = false; }
 }
 
-$('ask').addEventListener('submit', (e) => { e.preventDefault(); const q = $('q').value.trim(); if (q) ask(q); else $('q').focus(); });
-$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ask').requestSubmit(); } });
-$('slider').addEventListener('input', (e) => { now.depart = ticks[+e.target.value]; update(); });
-$('rows').addEventListener('click', (e) => { const b = e.target.closest('.row'); if (b) { now.r = +b.dataset.r; update(); } });
-$('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) { const d = picks[b.dataset.i]; now = { r: d.r, depart: d.depart }; update(); } });
-const sized = new ResizeObserver(() => { if (plan) update(); });
-sized.observe($('map'));
+const preview = document.documentElement.dataset.preview;
+$('ask').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  $('q').blur();
+  if (preview) $('status').textContent = 'This preview holds one saved trip.';
+  else if (q) ask(q);
+});
+$('slider').addEventListener('input', (e) => { now.depart = ticks[+e.target.value]; map.closePopup(); update(); });
+$('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) { const x = picks[b.dataset.i]; now = { r: x.r, depart: x.depart }; bars(); update(); } });
+$('more').addEventListener('click', () => $('info').showModal());
+$('close').addEventListener('click', () => $('info').close());
+map.on('zoomend', () => { if (plan) markers(plan.routes.map((_, i) => drive(plan, i, now.depart))); });
+map.on('resize', () => { if (plan) { fit(); update(); } });
 
-if (document.documentElement.dataset.preview) {
-  // A saved forecast, for showing the page where there is no server.
+if (preview) {
   const p = await (await fetch('preview.json')).json();
   $('q').value = p.text;
-  $('status').textContent = 'Preview with one saved forecast. Everything below works; searching for a new trip does not.';
   show(p);
-  $('ask').addEventListener('submit', (e) => { e.stopImmediatePropagation(); e.preventDefault(); $('status').textContent = 'This preview holds one saved trip. New trips need the real app.'; }, true);
-} else if (store.get()) $('q').value = store.get();
+} else if (store.get()) { $('q').value = store.get(); }

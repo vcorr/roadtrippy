@@ -6,7 +6,7 @@ When should we leave, and which way should we go? Type the trip in plain words, 
 
 The answer is a map. Each road is coloured by how it would drive, with rain (blue), snow (violet), fog (grey) and FMI's warning areas painted on it.
 
-RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. The slider follows the best road for each hour until you tap a road to hold it. Darkness is shown too: a black outline on the road, and night shading behind the bars. Roads over a tenth slower than the quickest are left out. Finland only, because that is where the data is good.
+RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. The slider follows the best road for each hour until you tap another road to hold it; tapping the best one lets go again. Darkness is shown too: a black outline on the road, and night shading behind the bars. Roads over a tenth slower than the quickest are left out. Finland only, because that is where the data is good.
 
 ## Run it
 
@@ -42,7 +42,7 @@ Every road is sampled about every 20 km, and each point gets a grade. The rules 
 - **Poor:** snow of 0.5 mm/h (as water), sleet of 0.3 mm/h, rain at 0 to +1 °C, rain of 4 mm/h, dense fog, gusts of 20 m/s, an orange warning, or a poor road surface.
 - **Avoid:** snow of 1.5 mm/h, freezing rain, gusts of 25 m/s, a red warning, or a very poor road surface.
 
-An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3, each dark hour 0.15 and each hour between 23:00 and 05:00 another 1.5. Time lost at road works costs 2 points an hour, and a closed road 20. Between near-equal hours, daylight decides. The lowest total wins. Roads within a twelfth of a point per driving hour of each other are called much the same, and the quicker is shown. The verdict is for the whole drive: poor needs twenty bad minutes or a tenth of the drive, and any stretch to avoid, or a closed road, makes it one to avoid. The bars show the ranking score for each hour of the day; hours outside the ones asked for are faded. Rests (15 minutes for every two hours) are shown beside the arrival, not in it. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
+An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3, each dark hour 0.15 and each hour between 23:00 and 05:00 another 1.5. Time lost at road works costs 2 points an hour, and a closed road 20. Between near-equal hours, daylight decides. The lowest total wins. Roads within a twelfth of a point per driving hour of each other are called much the same, and the quicker is shown. The verdict is for the whole drive: poor needs twenty bad minutes or a tenth of the drive, and any stretch to avoid, or a closed road, makes it one to avoid. The bars show the ranking score for each hour of the day; hours outside the ones asked for are faded. Rests (15 minutes for every two hours) are shown as a second arrival time, not in the first. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
 
 ## Limits
 

@@ -98,3 +98,14 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 .say{color:var(--ink);font-weight:600}
 #facts{position:relative;border:0;background:none;padding:0;min-height:24px;font-size:13px;color:var(--soft);text-decoration:underline}#facts::after{content:"";position:absolute;inset:-6px}
 .pick{font-weight:700}
+#spot{border:0;background:none;padding:0;min-height:24px;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;position:relative}#spot::after{content:"";position:absolute;inset:-6px 0}
+/* The thumb sits below the bars, so the chosen one stays in view. */
+#slider{margin-top:-5px}#days{margin-top:-11px}
+@media(max-width:379px){#key{gap:5px;font-size:11px}}#key span{flex:none}
+/* While a new trip loads, or its search has failed, the old one steps back. */
+.busy #panel>*,.busy:has(#panel:not([hidden])) .leaflet-map-pane{opacity:.45;transition:opacity .2s}.busy #panel{pointer-events:none}
+#status:not(:empty)+#skykey{display:none}
+.pick{height:38px;border-radius:10px;text-align:left;line-height:1.15}.pick small{display:block;font-weight:600;font-size:11px;color:var(--soft)}.pick::after{inset:-3px}
+#now{min-height:74px}
+#status span{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px}.try{min-height:40px;border:1px solid #fff6;border-radius:8px;background:none;padding:0 12px;font-weight:600;text-align:left}
+.switch{min-height:24px;margin:0}.pin.up{transform:translate(-50%,calc(-50% - 26px))}

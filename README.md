@@ -20,6 +20,8 @@ npm test
 
 `PORT` and `HOST` can be set too. The key stays on the server. There is no login, so anyone who can reach the server can spend your GraphHopper quota.
 
+To host it on Vercel, import the repository, add `GRAPHHOPPER_API_KEY` as an environment variable, and set Deployment Protection to All Deployments so that only you can open it. `vercel.json` and `api/plan.js` do the rest.
+
 ## Where the facts come from
 
 | What | Source | Reach |

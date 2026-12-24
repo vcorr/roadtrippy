@@ -9,7 +9,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 :focus-visible{outline:3px solid #ffd200;outline-offset:2px}
 #map{position:absolute;inset:0;background:var(--sea);font:inherit;z-index:0}
 .land{fill:var(--land);stroke:var(--shore);stroke-width:.7}.finland{fill:var(--home);stroke:var(--shore);stroke-width:1}.lake{fill:var(--sea);stroke:var(--shore);stroke-width:.5}
-.warn{stroke-width:1.5;fill-opacity:.38}.warn.yellow{fill:#ffe100;stroke:#a88f00}.warn.orange{fill:#ff8c00;stroke:#a65300}.warn.red{fill:#e0142d;stroke:#8d0014}
+.warn{stroke-width:1.5;fill-opacity:.13}.warn.yellow{fill:#ffe100;stroke:#a88f00}.warn.orange{fill:#ff8c00;stroke:#a65300}.warn.red{fill:#e0142d;stroke:#8d0014}
 .sign{display:grid;place-items:center;width:40px;height:36px;transform:translate(-50%,-50%);border:0;padding:0;background:#ffe100;color:#101820;border-radius:9px;box-shadow:0 1px 4px #0006;cursor:pointer}.sign.orange{background:#ff8c00}.sign.red{background:#e0142d;color:#fff}.sign svg.i{width:28px;height:28px}
 .road{fill:none;stroke:var(--c);stroke-linecap:round;stroke-linejoin:round}.casing{fill:none;stroke:var(--bg);stroke-linecap:round;stroke-linejoin:round}.other{opacity:.65}.hit{fill:none;stroke:transparent;cursor:pointer}
 #wx{image-rendering:auto}
@@ -21,7 +21,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .end.left{flex-direction:row-reverse;transform:translate(calc(-100% + 9px),-50%)}
 .end::before{content:"";width:18px;height:18px;border-radius:50%;background:#ffd200;border:4px solid #101820;flex:none}
 .via{width:max-content;transform:translate(-50%,-50%);background:var(--bg);border:0;border-left:8px solid var(--c);border-radius:6px;padding:6px 10px 5px;font-weight:600;font-size:14px;line-height:1.2;box-shadow:0 1px 5px #0005;cursor:pointer}
-.via.on{background:#ffd200;color:#101820;font-weight:800}
+.via.on{background:light-dark(#101820,#fff);color:light-dark(#fff,#101820);font-weight:800}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg);color:var(--ink)}
 .leaflet-popup-content{font:600 15px/1.5 Overpass,system-ui,sans-serif;margin:12px 16px}.leaflet-popup-content b{font-size:17px}
 .leaflet-container a.leaflet-popup-close-button{color:var(--soft)}
@@ -86,3 +86,15 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 .casing.lit{stroke:#fff}.casing.dark{stroke:#0b1526}
 #skykey .ring::before{width:12px;height:12px;background:var(--l0);border:3px solid #0b1526;outline:1px solid var(--line)}
 @media(max-height:700px){#bars{--tall:26px}}
+.cone{position:relative;display:grid;place-items:center;width:22px;height:22px;transform:translate(-50%,-50%);border:1.5px solid #101820;border-radius:50%;padding:0;background:#ff7a1a;color:#101820;cursor:pointer}.cone svg.i{width:15px;height:15px;stroke-width:2.2}
+.cone::after{content:"";position:absolute;inset:-9px}.cone.shut{background:#c4122c;color:#fff;width:30px;height:30px}.cone.shut svg.i{width:20px;height:20px}.bit.shut{color:var(--l3);font-weight:700}
+.mark{fill:none;stroke:#fff;stroke-linecap:round}
+#bars .l2{background:repeating-linear-gradient(0deg,var(--l2) 0 3px,color-mix(in srgb,var(--l2) 65%,#fff) 3px 5px)}
+/* The bundled lakes are drawn for the whole country: up close, only hint at them. */
+.close .lake{fill-opacity:.35;stroke-opacity:.35}
+#bars{display:block;position:relative;padding:0;margin:0 15px}
+#bars i{position:absolute;bottom:0;width:max(5px,3%);transform:translateX(-50%)}#bars .off{opacity:.38}
+#days{justify-content:space-between;padding:0 7px}#days span{border:0;padding:0;overflow:visible}
+.say{color:var(--ink);font-weight:600}
+#facts{position:relative;border:0;background:none;padding:0;min-height:24px;font-size:13px;color:var(--soft);text-decoration:underline}#facts::after{content:"";position:absolute;inset:-6px}
+.pick{font-weight:700}

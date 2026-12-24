@@ -19,13 +19,13 @@
 <p id="status" role="status"></p>
 <p id="skykey"></p>
 <section id="panel" aria-label="Departure" hidden>
-  <div id="picks" role="group" aria-label="Best departures"></div>
+  <div id="picks" role="group" aria-label="Day, with its best departure"></div>
   <div id="now" aria-live="polite"></div>
   <div id="time">
     <p id="key"><b>Tall bar = worse drive</b><span class="l0">Good</span><span class="l1">Take care</span><span class="l2">Poor</span><span class="l3">Avoid</span></p>
     <div id="bars"></div>
     <input id="slider" type="range" step="1" aria-label="Departure time">
-    <div id="days"></div>
+    <div id="days" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
   </div>
   <p id="credit"><button id="more">Warnings and sources</button><span>FMI, Fintraffic, GraphHopper, © OpenStreetMap</span></p>
 </section>

@@ -111,16 +111,44 @@ export function grade(plan, p, ms) {
 const COST = [0, 1, 4, 20];
 const PER_HOUR = 0.3; // each hour behind the wheel, so ties go to the shorter road
 const PER_DARK_HOUR = 0.15;
+const PER_NIGHT_HOUR = 1.5; // 23:00 to 05:00, when drivers fall asleep, light or dark
+
+/** What a road-works site means for a car passing at a given time, or null if it is not in force. */
+export function passing(work, ms) {
+  const parts = work.parts.filter((p) => ms >= p.from && (!p.to || ms <= p.to));
+  if (!parts.length) return null;
+  const { y, m, d, h, min } = localParts(ms);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); const now = h * 60 + min;
+  const out = { closed: false, busy: false, minutes: 0, parts };
+  for (const p of parts) {
+    // Without stated hours, assume the crew is there.
+    const busy = !p.hours.length || p.hours.some(([on, a, b]) => (b > a ? on === day && now >= a && now < b : (on === day && now >= a) || ((on + 1) % 7 === day && now < b)));
+    if (p.closed) out.closed = true;
+    if (busy) out.busy = true;
+    const slow = p.limit && p.limit < 80 ? ((p.metres ?? 500) / 1000) * (60 / p.limit - 60 / 80) : 0;
+    const wait = busy ? (p.delay ?? (p.stops ? 4 : 0) + (p.lights ? 2 : 0)) : p.lights ? 1 : 0;
+    out.minutes = Math.max(out.minutes, slow + wait);
+  }
+  return out;
+}
+// Points per hour lost at road works, and for a closed road. Weather should decide unless the road is shut.
+const PER_HOUR_LOST = 2;
+const CLOSED = 20;
 
 /** Drive one route leaving at a given time. */
 export function drive(plan, r, depart) {
   const route = plan.routes[r];
-  let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0;
+  // A quarter of an hour's rest for every two hours: a guess, so it is shown beside the arrival, not in it.
+  const breaks = Math.floor((route.hours - 0.01) / 2) / 4;
+  let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0; let night = 0;
+  const { h: h0, min: m0 } = localParts(depart);
   const hoursAt = [0, 0, 0, 0];
   const stops = route.points.map((p, i, all) => {
     const ms = depart + p.h * HOUR;
     const g = grade(plan, p, ms);
     const dt = ((all[i + 1]?.h ?? p.h) - (all[i - 1]?.h ?? p.h)) / 2;
+    const clockHour = (h0 + m0 / 60 + p.h * (1 + breaks / route.hours)) % 24; // lateness does count the rests
+    if (clockHour >= 23 || clockHour < 5) night += dt;
     if (g.level !== null) {
       known += dt; risk += COST[g.level] * dt; hoursAt[g.level] += dt;
       worst = Math.max(worst, g.level);
@@ -129,8 +157,21 @@ export function drive(plan, r, depart) {
     }
     return { ...g, p, ms, dt };
   });
+  let lost = 0; let closed = false; const works = [];
+  for (const w of route.works ?? []) {
+    const s = passing(plan.works[w.k], depart + w.h * HOUR);
+    if (!s) continue;
+    // A street closed near either end has a way round; on the open road it may not.
+    const shut = s.closed && !w.end;
+    if (shut) { closed = true; worst = 3; }
+    lost += s.minutes;
+    works.push({ ...w, ...s, shut, ms: depart + w.h * HOUR, site: plan.works[w.k] });
+  }
+  // The verdict is for the drive, not its worst minute: twenty bad minutes, or a tenth of a short hop, make it poor.
+  const share = route.hours / 10;
+  const verdict = closed || hoursAt[3] > 0 ? 3 : hoursAt[2] >= Math.min(1 / 3, share) ? 2 : hoursAt[2] > 0 || hoursAt[1] >= share ? 1 : 0;
   const covered = route.hours ? known / route.hours : 0;
-  return { r, depart, arrive: depart + route.hours * HOUR, stops, risk, worst, dark, disputed, covered, hoursAt, score: risk + PER_HOUR * route.hours + PER_DARK_HOUR * dark };
+  return { r, depart, arrive: depart + route.hours * HOUR, stops, breaks, verdict, risk, worst, dark, night, disputed, covered, hoursAt, works, lost, closed, score: risk + (closed ? CLOSED : 0) + PER_HOUR_LOST * lost / 60 + PER_HOUR * route.hours + PER_DARK_HOUR * dark + PER_NIGHT_HOUR * night };
 }
 
 /** Consecutive points sharing the same trouble, for plain-language summaries. */
@@ -144,20 +185,20 @@ export function troubles(d) {
   return out;
 }
 
-// Roads closer than this in score are as good as equal: about half an hour of "take care".
-const SAME = 0.5;
+// Scores this close are as good as equal: five minutes of "take care" for each hour of driving.
+export const same = (d) => (d.arrive - d.depart) / HOUR / 12;
 
 /** Which road to take at one departure. Near-equal roads count as a tie, and the quickest wins it. */
 export function bestRoad(drives) {
   const known = drives.filter((d) => d.covered >= 0.95);
   if (!known.length) return null;
   const top = Math.min(...known.map((d) => d.score));
-  const close = known.filter((d) => d.score - top < SAME);
+  const close = known.filter((d) => d.score - top < same(d));
   const pick = close.reduce((a, b) => (b.arrive < a.arrive ? b : a));
   return { ...pick, tie: close.length > 1 && close.length === drives.length };
 }
 
-/** The best drive of each day, best day first. */
+/** The best drive of each day, best day first. Between near-equal hours, the one with most daylight. */
 export function recommend(plan) {
   const all = [];
   for (const day of plan.trip.days) {
@@ -169,6 +210,7 @@ export function recommend(plan) {
     }
   }
   all.sort((a, b) => a.score - b.score || a.depart - b.depart);
-  const seen = new Set();
-  return all.filter((d) => !seen.has(dayKey(d.depart)) && seen.add(dayKey(d.depart))).slice(0, 5);
+  const days = Map.groupBy ? [...Map.groupBy(all, (d) => dayKey(d.depart)).values()] : Object.values(all.reduce((o, d) => { (o[dayKey(d.depart)] ??= []).push(d); return o; }, {}));
+  return days.map((ds) => ds.filter((d) => d.score - ds[0].score < same(d)).reduce((a, b) => (b.dark < a.dark - 0.1 ? b : a)))
+    .sort((a, b) => a.score - b.score);
 }

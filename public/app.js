@@ -1,5 +1,5 @@
 /* global L */
-import { HOUR, LEVELS, TZ, bestRoad, clock, dayKey, dayName, drive, kindOf, recommend, sunHeight } from './core.js';
+import { HOUR, LEVELS, TZ, bestRoad, clock, dayKey, dayName, drive, kindOf, recommend, same, sunHeight } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -22,6 +22,7 @@ const ICON = {
   ice: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',
   wind: '<path d="M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7"/>',
   car: '<path d="M5 10l1.800-4.500h10.400L19 10M4 10h16v4.500H4zM7 12.300h.01M17 12.300h.01M7 17c2 1-2 2.500 0 4.500M17 17c2 1-2 2.500 0 4.500"/>',
+  cone: '<path d="M10.500 4h3l4 14h-11zM9 10h6M7.800 14h8.400M4 19.500h16"/>',
   alert: '<path d="M12 4 3 20h18zM12 10v4M12 17h.01"/>',
 };
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
@@ -56,23 +57,28 @@ let sky; let plan; let picks = []; let now; let ticks = []; let tags = [];
 function show(p) {
   plan = p;
   picks = recommend(p);
-  const first = Math.max(p.now, p.trip.days[0]);
-  ticks = [];
-  for (let t = Math.ceil(first / HALF) * HALF; t <= p.trip.days.at(-1) + 23.5 * HOUR; t += HALF) ticks.push(t);
-  now = picks[0] ? { r: picks[0].r, depart: picks[0].depart, auto: true } : { r: 0, depart: ticks[0], auto: true };
-  $('slider').max = ticks.length - 1;
+  now = picks[0] ? { r: picks[0].r, depart: picks[0].depart, auto: true } : { r: 0, depart: Math.max(Math.ceil(p.now / HALF) * HALF, p.trip.days[0] + 9 * HOUR), auto: true };
+  setDay(dayKey(now.depart));
   $('panel').hidden = false;
   $('status').textContent = picks.length ? '' : 'No full forecast for those days yet.';
-  $('picks').innerHTML = picks.map((d, i) => `<button class="pick ${cls(d.worst)}" id="pick${i}" data-i="${i}">${i ? '' : 'Best: '}${dayName(d.depart, 'short')} ${clock(d.depart)} ${d.tie ? 'either road' : esc(p.routes[d.r].name)}</button>`).join('');
-  const groups = [];
-  for (const t of ticks) { if (groups.at(-1)?.k === dayKey(t)) groups.at(-1).n++; else groups.push({ k: dayKey(t), n: 1, t }); }
-  $('days').innerHTML = groups.map((g) => `<span style="flex:${g.n}">${g.n > 8 ? dayName(g.t, 'short') : ''}</span>`).join('');
+  $('picks').innerHTML = p.trip.days.filter((t) => t + 23.5 * HOUR >= p.now).map((t) => {
+    const x = picks.find((q) => dayKey(q.depart) === dayKey(t));
+    return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}">${dayName(t, 'short')}${x ? ` ${clock(x.depart)}${x === picks[0] && picks.length > 1 ? ' ★' : ''}` : ''}</button>`;
+  }).join('');
   tags = p.routes.map((r, i) => labelSpot(p, r, i));
   about();
+  $('picks').querySelector(`[data-day="${dayKey(now.depart)}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
   bars();
   render(); // first, so the panel has its real height when the map is fitted above it
   fit();
   render();
+}
+
+/** The slider covers one day, in half hours. */
+function setDay(k) {
+  const start = plan.trip.days.find((t) => dayKey(t) === k);
+  ticks = Array.from({ length: 48 }, (_, i) => start + i * HALF);
+  $('slider').max = 47;
 }
 
 /** Where a road is furthest from the others: the clearest place to name it. */
@@ -91,19 +97,37 @@ function fit() {
 function bars() {
   const start = plan.routes[0].points[0];
   $('bars').className = '';
-  const hours = ticks.filter((t) => t % HOUR === 0);
-  const lead = ticks[0] % HOUR ? '<u></u>' : ''; // the odd half hour before the first full one
-  $('bars').innerHTML = lead + hours.map((t) => {
+  const [from, to] = plan.trip.hours;
+  const list = ticks.filter((_, i) => i % 2 === 0).map((t, h) => {
     const d = (now.auto && bestRoad(plan.routes.map((_, i) => drive(plan, i, t)))) || drive(plan, now.r, t);
-    const ok = d.covered >= 0.95;
-    const star = picks[0]?.depart === t && (now.auto || picks[0].r === now.r);
-    return `<i class="${ok ? cls(d.worst) : 'lx'}${star ? ' star' : ''}" style="--h:${ok ? Math.min(1, 0.1 + 0.9 * Math.sqrt(d.risk / plan.routes[d.r].hours / 5)).toFixed(3) : 0.05}"></i>`;
+    return { t, h, d, ok: d.covered >= 0.95 && t >= plan.now, asked: h >= from && h <= to };
+  });
+  // Height is the ranking score. Hours as good as the day's best share its height, so the star is always among the shortest.
+  const low = Math.min(...list.filter((x) => x.ok && x.asked).map((x) => x.d.score));
+  const quick = Math.min(...plan.routes.map((r) => r.hours));
+  $('bars').innerHTML = list.map(({ t, h, d, ok, asked }) => {
+    const score = asked && d.score - low < same(d) ? low : d.score;
+    const star = picks.some((p) => p.depart === t && (now.auto || p.r === now.r));
+    return `<i class="${ok ? cls(d.verdict) : 'lx'}${star ? ' star' : ''}${asked ? '' : ' off'}" style="left:${(200 * h / 47).toFixed(2)}%;--h:${ok ? Math.min(1, 0.08 + 0.92 * Math.sqrt(score / quick / 5)).toFixed(3) : 0.04}"></i>`;
   }).join('');
   // Daylight behind the bars: light by day, dark by night, blended through twilight.
   const shade = (t) => Math.round(100 * Math.max(0, Math.min(1, -sunHeight(t, start.lat, start.lon) / 6)));
   $('bars').style.background = `linear-gradient(90deg, ${ticks.map((t, i) => `color-mix(in srgb, var(--night) ${shade(t)}%, var(--day)) ${((100 * i) / (ticks.length - 1)).toFixed(1)}%`).join()}) content-box`;
 }
 
+/** The longest stretch at the drive's worst level: what a driver should know first. */
+function worstSpot(x) {
+  const top = Math.max(...x.stops.map((s) => s.level ?? 0));
+  if (!top) return null;
+  let best = null; let run = null;
+  for (const s of x.stops) {
+    if (s.level === top) { if (run?.word !== s.word) run = { word: s.word, all: [], h: 0 }; run.all.push(s); run.h += s.dt; if (!best || run.h > best.h) best = run; } else run = null;
+  }
+  const mid = best.all[Math.floor((best.all.length - 1) / 2)];
+  return { ...mid, word: / warning area$/.test(best.word) ? warnName(plan.warnings[mid.warnings[0]]) : best.word };
+}
+
+let open = false; // whether all the details are showing
 let d; let queued = false;
 function update() {
   if (queued) return;
@@ -116,18 +140,26 @@ function render() {
   if (now.auto && best) now.r = best.r;
   d = all[now.r];
   $('slider').value = ticks.indexOf(now.depart);
-  $('slider').setAttribute('aria-valuetext', `${dayName(d.depart)} ${clock(d.depart)}, ${LEVELS[d.worst]}`);
-  document.querySelectorAll('.pick').forEach((e) => { const x = picks[e.dataset.i]; e.setAttribute('aria-pressed', x.r === now.r && x.depart === now.depart && now.auto); });
+  $('slider').setAttribute('aria-valuetext', `${dayName(d.depart)} ${clock(d.depart)}, ${LEVELS[d.verdict]}`);
+  document.querySelectorAll('.pick').forEach((e) => e.setAttribute('aria-pressed', e.dataset.day === dayKey(now.depart)));
 
   const ok = d.covered >= 0.95;
   const time = {};
   for (const s of d.stops) if (s.level > 0 && !/ warning area$/.test(s.word)) { const w = (time[s.word] ??= { h: 0, s, l: s.level }); w.h += s.dt; }
-  const bits = Object.entries(time).sort((a, b) => b[1].l - a[1].l || b[1].h - a[1].h).slice(0, 3)
+  const bits = Object.entries(time).sort((a, b) => b[1].l - a[1].l || b[1].h - a[1].h).slice(0, 5)
     .map(([w, x]) => `<span class="bit">${icon(iconFor(x.s))}${esc(w)} ${dur(x.h)}</span>`).join('');
   // Warnings are counted by the time spent inside them, whatever else happens there.
   const inside = {};
   for (const s of d.stops) for (const n of new Set((s.warnings ?? []).map((k) => warnName(plan.warnings[k])))) inside[n] = (inside[n] ?? 0) + s.dt;
   const dim = d.dark >= 0.1 ? `<span class="bit">${icon('night')}Dark ${dur(d.dark)}</span>` : '';
+  // Beyond about 60 h FMI's detailed model, and soon the warnings, run out: say so instead of sounding sure.
+  const early = d.arrive - plan.now > 60 * HOUR;
+  const again = early ? `<span class="bit">Early forecast, check again ${dayName(d.depart - 24 * HOUR, 'short')}</span>` : '';
+  const shut = d.works.find((w) => w.shut);
+  const spot = worstSpot(d);
+  const say = shut ? '' : spot ? `${spot.word} around ${clock(spot.ms)} near ${esc(spot.p.name)}` : early ? 'Looks good so far' : 'No trouble on the way';
+  const cones = shut ? `<span class="bit shut">${icon('alert')}Road closed: ${esc(siteName(shut.site))}</span>`
+    : d.lost >= 3 ? `<span class="bit">${icon('cone')}Road works, about ${Math.round(d.lost)} min</span>` : '';
   const signs = Object.entries(inside).map(([n, h]) => `<span class="bit">${icon(n === SLIPPERY ? 'car' : 'alert')}${n} ${dur(h)}</span>`).join('');
   const via = (i) => esc(plan.routes[i].name);
   let road = '';
@@ -136,7 +168,9 @@ function render() {
     else if (now.r === best.r) road = `<span class="bit road-is">Best road: ${via(now.r)}</span>`;
     else road = `<button class="switch road-is">Switch to ${via(best.r)}: better</button>`;
   }
-  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.worst) : 'lx'}">${ok ? LEVELS[d.worst] : 'No forecast'}</span><span class="what">${ok ? road : ''}${signs}${bits || (ok && !signs ? '<span class="bit">No trouble on the way</span>' : '')}${ok ? dim : ''}</span>`;
+  const rest = `${signs}${bits}${shut ? '' : cones}`;
+  const least = picks[0] && d.depart === picks[0].depart && d.verdict >= 2 ? '<span class="bit">Least bad time</span>' : '';
+  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong>${d.breaks ? `<span class="bit">+${dur(d.breaks)} breaks</span>` : ''}<span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? LEVELS[d.verdict] : 'No forecast'}</span>${ok ? `<span class="what">${road}${least}${dim}${again}</span><span class="what">${shut ? cones : ''}${say ? `<span class="bit say">${say}</span>` : ''}${rest ? `<button id="facts" aria-expanded="${open}">${open ? 'Less' : 'All details'}</button>` : ''}</span>${open ? `<span class="what">${rest}</span>` : ''}` : ''}`;
 
   lines.clearLayers();
   all.forEach((x, i) => {
@@ -155,6 +189,8 @@ function render() {
     if (mine) for (const q of runs((s) => Boolean(s.dark))) L.polyline(q.line, { className: `casing ${q.v ? 'dark' : 'lit'}`, weight: 11, pane, interactive: false }).addTo(lines);
     else L.polyline(whole, { className: 'casing', weight: 6, pane, interactive: false }).addTo(lines);
     for (const q of runs((s) => s.level)) L.polyline(q.line, { className: `road ${cls(q.v)}${mine ? '' : ' other'}`, weight: mine ? 5.5 : 3.5, pane, interactive: false }).addTo(lines);
+    // Not by colour alone: poor stretches are dashed, stretches to avoid carry a solid line.
+    if (mine) for (const q of runs((s) => s.level)) if (q.v >= 2) L.polyline(q.line, { className: 'mark', weight: 1.8, dashArray: q.v === 2 ? '1 7' : null, pane, interactive: false }).addTo(lines);
     if (!mine) L.polyline(whole, { className: 'hit', weight: 26, pane: 'tap' }).on('click', () => choose(i)).addTo(lines);
   });
   paintSky();
@@ -168,6 +204,20 @@ function paintWarnings() {
   areas.clearLayers();
   for (const w of active()) for (const a of w.areas) L.polygon(a, { className: `warn ${esc(w.colour)}`, pane: 'warn', interactive: false, smoothFactor: 0.5 }).addTo(areas);
 }
+
+const siteName = (s) => [s.road ? `Road ${s.road}` : s.street, s.place].filter(Boolean).join(', ');
+const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function siteText(w) {
+  const p = w.parts[0]; const any = (k) => w.parts.some((x) => x[k]);
+  const facts = [
+    w.closed && 'Road closed', any('detour') && 'Detour in use', any('stops') && 'Traffic stopped at times', any('lights') && 'Temporary lights, one direction at a time',
+    any('narrow') && 'Lanes narrowed or closed', p.limit && `${p.limit} km/h${p.metres ? ` for ${p.metres >= 1000 ? `${p.metres / 1000} km` : `${p.metres} m`}` : ''}`,
+  ].filter(Boolean);
+  const days = [...new Set(p.hours.map(([k]) => k))].sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map((k) => WEEK[k]);
+  const crew = days.length ? `Work on ${days.length === 7 ? 'every day' : days.join(', ')}. ${w.busy ? 'Expect it when you pass.' : 'Nobody working when you pass.'}` : '';
+  return `<b>${clock(w.ms)} ${esc(siteName(w.site))}</b><br>${{ works: 'Road works', accident: 'Accident', notice: 'Traffic notice' }[w.site.kind]}${facts.length ? `<br>${facts.join('<br>')}` : ''}${crew ? `<br>${crew}` : ''}`;
+}
+const POPUP = { maxWidth: 240, get autoPanPaddingTopLeft() { return [10, 70]; }, get autoPanPaddingBottomRight() { return [10, $('panel').offsetHeight + 10]; } };
 
 function markers(all) {
   if (!d) return;
@@ -190,7 +240,7 @@ function markers(all) {
     const home = Math.max(96, Math.min(floor - 6, q.y));
     const y = [0, -20, 20, -38, 38, -76, 76, -114, 114].map((o) => home + o).find((v) => v >= 96 && v <= floor - 6 && clear({ x, y: v }, w + 4, 36)) ?? home;
     const spot = map.containerPointToLatLng([x, y]);
-    put({ lat: spot.lat, lon: spot.lng }, `<button class="via ${cls(all[i].worst)}${i === now.r ? ' on' : ''}" aria-pressed="${i === now.r}">${esc(r.name)}<br>${dur(r.hours)}</button>`, { zIndexOffset: 500 }).on('click', () => choose(i));
+    put({ lat: spot.lat, lon: spot.lng }, `<button class="via ${cls(all[i].verdict)}${i === now.r ? ' on' : ''}" aria-pressed="${i === now.r}">${esc(r.name)}<br>${dur(r.hours)}</button>`, { zIndexOffset: 500 }).on('click', () => choose(i));
     taken.push({ x, y, w, h: 34 });
   });
   // One sign per warned region that has room for it.
@@ -202,19 +252,31 @@ function markers(all) {
       if (wide < 36 || q.x < 24 || q.x > size.x - 24 || q.y < 92 || q.y > floor || !clear(q, 32, 30)) continue;
       taken.push({ x: q.x, y: q.y, w: 30, h: 28 });
       put({ lat: c.lat, lon: c.lng }, `<button class="sign ${esc(w.colour)}" aria-label="${esc(w.title)}">${icon(w.code === 'trafficWeather' ? 'car' : 'alert')}</button>`)
-        .bindPopup(`<b>${dayName(w.from, 'short')} ${clock(w.from)} – ${dayName(w.to, 'short')} ${clock(w.to)}</b><br>${esc(w.text)}`, { autoPanPaddingTopLeft: [10, 90], autoPanPaddingBottomRight: [10, $('panel').offsetHeight + 10] });
+        .bindPopup(`<b>${dayName(w.from, 'short')} ${clock(w.from)} – ${dayName(w.to, 'short')} ${clock(w.to)}</b><br>${esc(w.text)}`, POPUP);
     }
   }
   // Trouble first, then fill the gaps so the whole road is described.
   const order = d.stops.map((s, i) => ({ s, i })).slice(1, -1).sort((a, b) => (b.s.level ?? 0) - (a.s.level ?? 0) || Math.abs(a.i - d.stops.length / 2) - Math.abs(b.i - d.stops.length / 2));
+  const cones = () => {
+    for (const w of d.works) {
+      const q = at(w);
+      if (!w.shut && (w.minutes < 1 || !clear(q, 22, 22))) continue;
+      taken.push({ x: q.x, y: q.y, w: 24, h: 24 });
+      put(w, `<button class="cone${w.shut ? ' shut' : ''}" aria-label="${esc(siteName(w.site))}">${icon(w.shut ? 'alert' : 'cone')}</button>`).bindPopup(siteText(w), POPUP);
+    }
+  };
+  const named = new Set(); let coned = false;
   for (const { s } of order) {
-    if (s.level === null) continue;
+    if (!coned && !s.level) { cones(); coned = true; } // after trouble, before fair weather
+    if (s.level === null || named.has(s.p.name)) continue;
     const q = at(s.p); const w = Math.max(56, s.p.name.length * 6.2);
     if (!clear(q, w + 6, 36)) continue;
+    named.add(s.p.name);
     taken.push({ x: q.x, y: q.y, w, h: 34 });
     put(s.p, `<div class="pin ${cls(s.level)}"><b title="${esc(s.word)}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>`)
-      .bindPopup(`<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${esc(s.word)}, ${deg(s.temp)}${s.mm >= 0.1 ? `<br>${s.mm.toFixed(1)} mm/h` : ''}${s.gust != null ? `<br>Gusts ${Math.round(s.gust)} m/s` : ''}${s.vis != null && s.vis < 5000 ? `<br>Visibility ${s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`}` : ''}${s.disputed ? '<br>FMI’s forecasts disagree' : ''}`, { autoPanPaddingTopLeft: [10, 90], autoPanPaddingBottomRight: [10, $('panel').offsetHeight + 10] });
+      .bindPopup(`<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${esc(s.word)}, ${deg(s.temp)}${s.mm >= 0.1 ? `<br>${s.mm.toFixed(1)} mm/h` : ''}${s.gust != null ? `<br>Gusts ${Math.round(s.gust)} m/s` : ''}${s.vis != null && s.vis < 5000 ? `<br>Visibility ${s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`}` : ''}${s.disputed ? '<br>FMI’s forecasts disagree' : ''}`, POPUP);
   }
+  if (!coned) cones();
 }
 
 /** Rain, snow and fog, each spot shown as it will be when the car is nearest to it. */
@@ -280,7 +342,7 @@ function about() {
   $('infotext').innerHTML = `${plan.warnings.map((w) => `<p><strong>${esc(w.title)}</strong><br>${esc(w.text)}</p>`).join('')}${plan.missing.length ? `<p><strong>Not available just now: ${esc(plan.missing.join(', '))}.</strong></p>` : ''}
   <p>On the map, blue is rain, violet is snow and grey is fog, each as it will be when you are nearest to it.</p>
   <p>${plan.issued ? 'Forecast issued by FMI' : 'Forecast fetched'} ${stamp}. A guide, not a guarantee.</p>
-  <p><a href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a> and <a href="https://www.digitraffic.fi/en/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Routes by <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Coastline and lakes from Natural Earth.</p>`;
+  <p><a href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a>. Road surfaces, road works and closures: <a href="https://www.digitraffic.fi/en/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Routes by <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Coastline and lakes from Natural Earth.</p>`;
 }
 
 async function ask(q) {
@@ -305,12 +367,17 @@ $('ask').addEventListener('submit', (e) => {
   if (preview) $('status').textContent = 'This preview holds one saved trip.';
   else if (q) ask(q);
 });
-$('slider').addEventListener('input', (e) => { now.depart = ticks[+e.target.value]; map.closePopup(); update(); });
-$('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) { const x = picks[b.dataset.i]; now = { r: x.r, depart: x.depart, auto: true }; bars(); update(); } });
-$('now').addEventListener('click', (e) => { if (e.target.closest('.switch')) { now.auto = true; bars(); update(); } });
+$('slider').addEventListener('input', (e) => { now.depart = Math.max(ticks[+e.target.value], Math.ceil(plan.now / HALF) * HALF); map.closePopup(); update(); });
+$('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (!b) return;
+  const x = picks.find((q) => dayKey(q.depart) === b.dataset.day);
+  setDay(b.dataset.day);
+  now = { r: x?.r ?? now.r, depart: x?.depart ?? Math.max(ticks[18], Math.ceil(plan.now / HALF) * HALF), auto: true };
+  map.closePopup(); bars(); update(); });
+$('now').addEventListener('click', (e) => { if (e.target.closest('#facts')) { open = !open; render(); $('facts')?.focus(); }
+  if (e.target.closest('.switch')) { now.auto = true; bars(); update(); } });
 $('more').addEventListener('click', () => $('info').showModal());
 $('close').addEventListener('click', () => $('info').close());
-map.on('zoomend', () => { if (plan) markers(plan.routes.map((_, i) => drive(plan, i, now.depart))); });
+map.on('zoomend', () => { map.getContainer().classList.toggle('close', map.getZoom() > 9); if (plan) markers(plan.routes.map((_, i) => drive(plan, i, now.depart))); });
 map.on('resize', () => { if (plan) { fit(); update(); } });
 
 if (preview) {

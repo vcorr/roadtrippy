@@ -28,6 +28,7 @@ npm test
 | Visibility, second opinion on rain and snow | FMI MEPS model | about 60 hours |
 | Official warnings, by area | FMI CAP feed | 5 days |
 | Road-surface forecast, main roads | Fintraffic / Digitraffic | about 12 hours |
+| Road works, closures and incidents | Fintraffic / Digitraffic | as announced |
 | Roads and driving times | GraphHopper | |
 | Coastline and lakes | [Natural Earth](https://www.naturalearthdata.com/), public domain, simplified into `public/base.json` | |
 
@@ -41,11 +42,12 @@ Every road is sampled about every 20 km, and each point gets a grade. The rules 
 - **Poor:** snow of 0.5 mm/h (as water), sleet of 0.3 mm/h, rain at 0 to +1 °C, rain of 4 mm/h, dense fog, gusts of 20 m/s, an orange warning, or a poor road surface.
 - **Avoid:** snow of 1.5 mm/h, freezing rain, gusts of 25 m/s, a red warning, or a very poor road surface.
 
-An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3 and each dark hour 0.15, so ties go to the shorter road and to daylight. The lowest total wins. Roads within half a point of each other are called much the same, and the quicker is shown. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
+An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3, each dark hour 0.15 and each hour between 23:00 and 05:00 another 1.5. Time lost at road works costs 2 points an hour, and a closed road 20. Between near-equal hours, daylight decides. The lowest total wins. Roads within a twelfth of a point per driving hour of each other are called much the same, and the quicker is shown. The verdict is for the whole drive: poor needs twenty bad minutes or a tenth of the drive, and any stretch to avoid, or a closed road, makes it one to avoid. The bars show the ranking score for each hour of the day; hours outside the ones asked for are faded. Rests (15 minutes for every two hours) are shown beside the arrival, not in it. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
 
 ## Limits
 
 - Flood warnings are not included: FMI's app shows them, but they are not in the CAP feed used here.
 - Trip sentences are read by rules, not by an AI model. Inflected Finnish names work for the places in `lib/places.js`; others work in basic form ("from X to Y").
-- Driving times assume no stops and ignore the weather.
+- Driving times assume no stops and ignore the weather. The weather is read at those times too, so rests shift it a little.
+- Up close the bundled coastline and lakes are coarse.
 - The day-ahead ranking does not know about ploughing, salting or traffic.

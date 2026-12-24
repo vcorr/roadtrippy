@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, bestRoad, drive, grade, localParts, recommend, sunHeight, troubles, zoned } from '../public/core.js';
+import { HOUR, bestRoad, drive, passing, grade, localParts, recommend, sunHeight, troubles, zoned } from '../public/core.js';
 import { inside, parseAlerts, parseFmi, sameIssue, sensible } from '../lib/sources.js';
 
 const DAY = zoned(2026, 12, 26, 0);
@@ -70,6 +70,7 @@ test('one suggestion a day', () => {
   assert.ok(p.length <= 2 && new Set(p.map((d) => localParts(d.depart).d)).size === p.length);
 });
 test('roads over a tenth slower are dropped', () => assert.deepEqual(sensible([{ hours: 5.92 }, { hours: 5.93 }, { hours: 6.58 }]).map((r) => r.hours), [5.92, 5.93]));
+test('on a short hop ten minutes more is still a fair choice', () => assert.equal(sensible([{ hours: 0.4 }, { hours: 0.5 }]).length, 2));
 test('all places are judged on one forecast, even while FMI is changing it', async () => {
   const xml = (t) => `<om:resultTime><gml:timePosition>${t}</gml:timePosition></om:resultTime>`;
   const [old, now] = [xml('2026-12-24T12:00:00Z'), xml('2026-12-24T13:44:43Z')];
@@ -78,6 +79,13 @@ test('all places are judged on one forecast, even while FMI is changing it', asy
   await assert.rejects(sameIssue([async () => now, async () => old], 1), /changing forecasts/);
 });
 test('trips past the end of the forecast are not recommended', () => assert.deepEqual(recommend(make([{ hours: 4, points: [pt(0, []), pt(4, [])] }])), []));
+test('the verdict is for the drive: a brief bad patch is not a poor drive, twenty minutes is', () => {
+  const foggy = (from, to) => ({ hours: 6, points: Array.from({ length: 25 }, (_, i) => pt(i / 4, i >= from && i <= to ? calm().map(() => [3, 0, 3, 5, 3, 2]) : calm())) });
+  const v = (r) => drive(make([r]), 0, DAY + 9 * HOUR).verdict;
+  assert.deepEqual([v(foggy(4, 4)), v(foggy(4, 5)), v(foggy(30, 30))], [1, 2, 0]);
+  const hop = { hours: 0.3, points: [0, 0.1, 0.2, 0.3].map((h) => pt(h, calm().map(() => [3, 0, 3, 5, 3, 2]))) };
+  assert.equal(v(hop), 2); // short, but foggy all the way
+});
 test('troubles are merged and placed', () => {
   const t = troubles(drive(make([A()]), 0, DAY + 9 * HOUR));
   assert.deepEqual([t.length, t[0].word, t[0].start], [1, 'Heavy snow', 'P2']);

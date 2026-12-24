@@ -37,11 +37,17 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .pick{flex:none;display:flex;align-items:center;gap:7px;height:44px;border:2px solid var(--line);background:none;border-radius:22px;padding:0 14px;font-weight:600;font-size:15px}
 .pick::before,.lvl::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
 .pick[aria-pressed=true]{border-color:var(--ink)}
-#now{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin:10px 0 8px;min-height:62px;align-content:start}
+#now{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin:10px 0 8px;min-height:78px;align-content:start}
 #now strong{font-size:27px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
 .lvl{display:inline-flex;align-items:center;gap:7px;font-weight:800}
-.bit{display:inline-flex;align-items:center;gap:4px;color:var(--soft);font-size:15px}.what{flex-basis:100%;display:flex;gap:2px 14px;flex-wrap:wrap}
+.road-is{color:var(--ink)!important;font-weight:600}.bit{display:inline-flex;align-items:center;gap:4px;color:var(--soft);font-size:15px}.what{flex-basis:100%;display:flex;gap:2px 14px;flex-wrap:wrap}
 #time{position:relative}
+#key{display:flex;gap:10px;align-items:center;margin:0 0 6px;font-size:13px;color:var(--soft);white-space:nowrap}#key b{margin-right:auto;font-weight:600;color:var(--ink)}
+#key span,#skykey span{display:inline-flex;align-items:center;gap:4px}#key span::before,#skykey span::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+#skykey{position:absolute;z-index:1;top:76px;left:12px;right:12px;width:fit-content;margin:auto;display:flex;gap:12px;background:var(--bg);border-radius:14px;padding:3px 12px;font-size:13px;box-shadow:0 1px 4px #0003;pointer-events:none}#skykey:empty{display:none}
+.switch{min-height:40px;margin:4px 0 2px;padding:0 14px;font-size:15px;border:0;border-radius:22px;background:#ffd200;color:#101820!important;font-weight:700}
+@media(max-width:379px){#key{gap:7px;font-size:12px}}
+@media(max-height:700px){#bars{height:28px}#credit span{display:none}#panel{padding-top:8px}#credit{margin-top:-6px}}
 #bars{display:flex;align-items:flex-end;height:44px;padding:0 15px;gap:1px}
 #bars i{flex:1;background:var(--c);border-radius:2px 2px 0 0}#bars .night{opacity:.45}
 #slider{appearance:none;width:100%;margin:-15px 0 0;height:44px;background:none;cursor:grab;display:block;position:relative;touch-action:pan-y}

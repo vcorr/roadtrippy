@@ -6,7 +6,7 @@ When should we leave, and which way should we go? Type the trip in plain words, 
 
 The answer is a map. Each road is coloured by how it would drive, with rain (blue), snow (violet), fog (grey) and FMI's warning areas painted on it.
 
-RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. Finland only, because that is where the data is good.
+RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. The slider follows the best road for each hour until you tap a road to hold it. Roads over a tenth slower than the quickest are left out. Finland only, because that is where the data is good.
 
 ## Run it
 
@@ -41,7 +41,7 @@ Every road is sampled about every 20 km, and each point gets a grade. The rules 
 - **Poor:** snow of 0.5 mm/h (as water), sleet of 0.3 mm/h, rain at 0 to +1 °C, rain of 4 mm/h, dense fog, gusts of 20 m/s, an orange warning, or a poor road surface.
 - **Avoid:** snow of 1.5 mm/h, freezing rain, gusts of 25 m/s, a red warning, or a very poor road surface.
 
-An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3 and each dark hour 0.15, so ties go to the shorter road and to daylight. The lowest total wins. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
+An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3 and each dark hour 0.15, so ties go to the shorter road and to daylight. The lowest total wins. Roads within half a point of each other are called much the same, and the quicker is shown. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
 
 ## Limits
 

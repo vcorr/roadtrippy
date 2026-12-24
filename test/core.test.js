@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, drive, grade, localParts, recommend, sunHeight, troubles, zoned } from '../public/core.js';
-import { inside, parseAlerts, parseFmi } from '../lib/sources.js';
+import { HOUR, bestRoad, drive, grade, localParts, recommend, sunHeight, troubles, zoned } from '../public/core.js';
+import { inside, parseAlerts, parseFmi, sameIssue, sensible } from '../lib/sources.js';
 
 const DAY = zoned(2026, 12, 26, 0);
 const DRY = [3, 0, 3, 5, 3];
@@ -56,6 +56,26 @@ test('when the hour is fixed, the longer calm road wins', () => {
 test('in equal weather the shorter road wins', () => {
   const plan = make([B(), { ...A(), points: [pt(0, calm()), pt(2, calm()), pt(4, calm())] }]);
   assert.equal(recommend(plan)[0].r, 1);
+});
+test('near-equal roads are called a tie, clearly different ones are not', () => {
+  const same = make([A(), A()]);
+  assert.equal(bestRoad([0, 1].map((r) => drive(same, r, DAY + 9 * HOUR))).tie, true);
+  const plan = make([A(), B()]);
+  const at = (h) => bestRoad([0, 1].map((r) => drive(plan, r, DAY + h * HOUR)));
+  assert.deepEqual([at(9).r, at(9).tie], [1, false]); // storm on the short road
+  assert.equal(at(16).r, 0); // storm over: the best road changes with the hour
+});
+test('one suggestion a day', () => {
+  const p = recommend(make([A(), B()], { trip: { days: [DAY, DAY + 24 * HOUR], hours: [6, 7] } }));
+  assert.ok(p.length <= 2 && new Set(p.map((d) => localParts(d.depart).d)).size === p.length);
+});
+test('roads over a tenth slower are dropped', () => assert.deepEqual(sensible([{ hours: 5.92 }, { hours: 5.93 }, { hours: 6.58 }]).map((r) => r.hours), [5.92, 5.93]));
+test('all places are judged on one forecast, even while FMI is changing it', async () => {
+  const xml = (t) => `<om:resultTime><gml:timePosition>${t}</gml:timePosition></om:resultTime>`;
+  const [old, now] = [xml('2026-12-24T12:00:00Z'), xml('2026-12-24T13:44:43Z')];
+  let n = 0;
+  assert.deepEqual(await sameIssue([async () => now, async () => (n++ < 2 ? old : now)], 1), [now, now]);
+  await assert.rejects(sameIssue([async () => now, async () => old], 1), /changing forecasts/);
 });
 test('trips past the end of the forecast are not recommended', () => assert.deepEqual(recommend(make([{ hours: 4, points: [pt(0, []), pt(4, [])] }])), []));
 test('troubles are merged and placed', () => {

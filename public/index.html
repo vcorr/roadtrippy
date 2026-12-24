@@ -17,10 +17,12 @@
   <button id="go" aria-label="Find the best drive"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button>
 </form>
 <p id="status" role="status"></p>
+<p id="skykey"></p>
 <section id="panel" aria-label="Departure" hidden>
   <div id="picks" role="group" aria-label="Best departures"></div>
   <div id="now" aria-live="polite"></div>
   <div id="time">
+    <p id="key"><b>Shorter is better</b><span class="l0">Good</span><span class="l1">Take care</span><span class="l2">Poor</span><span class="l3">Avoid</span></p>
     <div id="bars"></div>
     <input id="slider" type="range" step="1" aria-label="Departure time">
     <div id="days"></div>

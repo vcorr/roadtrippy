@@ -144,23 +144,31 @@ export function troubles(d) {
   return out;
 }
 
-/** Best drive overall, then the best on each other day, then the best by another road. */
+// Roads closer than this in score are as good as equal: about half an hour of "take care".
+const SAME = 0.5;
+
+/** Which road to take at one departure. Near-equal roads count as a tie, and the quickest wins it. */
+export function bestRoad(drives) {
+  const known = drives.filter((d) => d.covered >= 0.95);
+  if (!known.length) return null;
+  const top = Math.min(...known.map((d) => d.score));
+  const close = known.filter((d) => d.score - top < SAME);
+  const pick = close.reduce((a, b) => (b.arrive < a.arrive ? b : a));
+  return { ...pick, tie: close.length > 1 && close.length === drives.length };
+}
+
+/** The best drive of each day, best day first. */
 export function recommend(plan) {
   const all = [];
   for (const day of plan.trip.days) {
     for (let h = plan.trip.hours[0]; h <= plan.trip.hours[1]; h++) {
       const depart = day + h * HOUR;
       if (depart < plan.now) continue;
-      plan.routes.forEach((_, r) => { const d = drive(plan, r, depart); if (d.covered >= 0.95) all.push(d); });
+      const d = bestRoad(plan.routes.map((_, r) => drive(plan, r, depart)));
+      if (d) all.push(d);
     }
   }
   all.sort((a, b) => a.score - b.score || a.depart - b.depart);
-  if (!all.length) return [];
-  const best = all[0];
-  const picks = [best];
-  const otherRoad = all.find((d) => d.r !== best.r && dayKey(d.depart) === dayKey(best.depart));
-  if (otherRoad) picks.push(otherRoad);
-  const seen = new Set([dayKey(best.depart)]);
-  for (const d of all) if (!seen.has(dayKey(d.depart))) { seen.add(dayKey(d.depart)); picks.push(d); }
-  return picks.slice(0, 5);
+  const seen = new Set();
+  return all.filter((d) => !seen.has(dayKey(d.depart)) && seen.add(dayKey(d.depart))).slice(0, 5);
 }

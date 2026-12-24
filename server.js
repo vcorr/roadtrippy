@@ -18,6 +18,7 @@ export const server = createServer(async (req, res) => {
       if (e instanceof Ask) return json(res, 422, { error: e.message });
       console.error(e.message);
       if (/graphhopper.*429/.test(e.message)) return json(res, 503, { error: 'The map service only allows a few searches a minute. Wait a minute and try again.' });
+      if (/changing forecasts/.test(e.message)) return json(res, 503, { error: e.message });
       return json(res, 502, { error: 'A map or weather service did not answer. Try again in a moment.' });
     }
   }

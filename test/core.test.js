@@ -110,7 +110,7 @@ test('FMI values land on the right place and hour', () => {
 });
 test('sea warnings are ignored, land warnings are located', () => {
   const w = (code) => `<entry><info><language>en-GB</language><headline>H</headline><description>D</description><onset>2026-12-26T00:00:00+02:00</onset><expires>2026-12-26T08:00:00+02:00</expires><value>${code}</value><value>orange</value><polygon>60,20 60,30 70,30 70,20 60,20</polygon></info></entry>`;
-  const a = parseAlerts(w('seaWind') + w('trafficWeather'));
+  const a = parseAlerts(w('seaWind') + w('pedestrianSafety') + w('trafficWeather'));
   assert.deepEqual([a.length, a[0].colour, a[0].code], [1, 'orange', 'trafficWeather']);
   assert.ok(inside([64, 25], a[0].areas[0]) && !inside([64, 31], a[0].areas[0]));
 });

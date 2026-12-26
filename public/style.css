@@ -126,9 +126,15 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 .link{position:relative;border:0;background:none;padding:0;min-height:24px;font-size:13px;color:var(--soft);text-decoration:underline}.link::after{content:"";position:absolute;inset:-6px 0}
 #credit{position:relative;display:block;width:100%;margin:2px 0 0;border:0;background:none;padding:0;font-size:10px;line-height:14px;text-align:center;color:var(--soft)}#credit::after{content:"";position:absolute;inset:-4px 0}
 /* While typing on a phone, the keyboard needs the room more than the answer does. */
-@media(pointer:coarse){#panel:has(#q:focus) #result{display:none}}
-#more{margin-left:auto}
+@media(pointer:coarse){.asking #result{display:none}}
+#side{margin-left:auto;display:flex;align-items:center;gap:8px}
+#more,#change{position:relative;height:30px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 7px;font-size:13px;font-weight:600;border:0;border-radius:9px;background:light-dark(#eef1f4,#1d2c3c);color:var(--ink)}#more::after,#change::after{content:"";position:absolute;inset:-7px -4px}
+#more svg,#change svg{width:18px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.found #ask{display:none}
 #panel{padding-bottom:7px}
 #credit{position:absolute;bottom:100%;right:8px;width:auto;margin:0;text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg);color:var(--ink)}
 /* Keeps the arrow's enlarged tap area on the arrow. */
 #go{position:relative}
+#side{gap:6px}#more,#change{padding:0 6px}
+@media(max-width:379px){#now{column-gap:8px}#now strong{font-size:17px}}
+@media(max-width:345px){#now strong{font-size:15px}#now .lvl{font-size:12px}#more svg{display:none}}

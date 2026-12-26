@@ -62,6 +62,7 @@ function show(p) {
   now = picks[0] ? { r: picks[0].r, depart: picks[0].depart, auto: true } : { r: 0, depart: Math.max(Math.ceil(p.now / HALF) * HALF, p.trip.days[0] + 9 * HOUR), auto: true };
   setDay(dayKey(now.depart));
   $('result').hidden = false;
+  search(false);
   $('status').textContent = picks.length ? '' : 'No full forecast for those days yet.';
   $('picks').innerHTML = p.trip.days.filter((t) => t + 23.5 * HOUR >= p.now).map((t) => {
     const x = picks.find((q) => dayKey(q.depart) === dayKey(t));
@@ -197,7 +198,7 @@ function render() {
   // Away from the day's best hour, by more than a near-tie: name it, and offer the way back.
   const top = picks.find((x) => dayKey(x.depart) === dayKey(d.depart));
   const back = top && ok && !road.includes('switch') && d.score - top.score > same(d) ? `<button class="switch" id="back">Best at ${clock(top.depart)}</button>` : '';
-  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? LEVELS[d.verdict] : 'No forecast'}</span>${plan.warnings.length ? `<button id="more" class="link">${plan.warnings.length} warning${plan.warnings.length > 1 ? 's' : ''}</button>` : ''}${ok ? `<span class="what">${road}${back}${rests}${dim}${least}${again}</span><span class="what">${shut ? cones : ''}${say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : ''}${rest ? `<button id="facts" aria-expanded="${open}">${open ? 'Less' : 'Details'}</button>` : ''}</span>${open ? `<span class="what">${rest}</span>` : ''}` : ''}`;
+  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? LEVELS[d.verdict] : 'No forecast'}</span><span id="side">${plan.warnings.length ? `<button id="more" aria-label="${plan.warnings.length} warning${plan.warnings.length > 1 ? 's' : ''}" title="Warnings"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3zM12 10v4.5M12 17v.6"/></svg>${plan.warnings.length}</button>` : ''}<button id="change" aria-label="Change the trip" title="Change the trip"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></span>${ok ? `<span class="what">${road}${back}${rests}${dim}${least}${again}</span><span class="what">${shut ? cones : ''}${say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : ''}${rest ? `<button id="facts" aria-expanded="${open}">${open ? 'Less' : 'Details'}</button>` : ''}</span>${open ? `<span class="what">${rest}</span>` : ''}` : ''}`;
 
   clearTimeout(telling); // spoken once the slider rests, not at every step
   telling = setTimeout(() => { $('live').textContent = `${dayName(d.depart)} ${clock(d.depart)}, arriving ${clock(d.arrive)}, ${plan.routes[now.r].name}. ${ok ? LEVELS[d.verdict] : 'No forecast'}. ${spot ? `${spot.word} near ${spot.p.name}.` : ''}`; }, 600);
@@ -394,6 +395,16 @@ function about() {
   <p><a href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a>. Road surfaces, road works and closures: <a href="https://www.digitraffic.fi/en/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Routes by <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Coastline and lakes from Natural Earth.</p>`;
 }
 
+// Once there is an answer the search folds away; the map already names both ends of the trip.
+function search(open) {
+  document.body.classList.toggle('found', !open);
+  document.body.classList.toggle('asking', open);
+  if (open) { $('q').focus(); $('q').select(); } else $('q').blur();
+}
+$('q').addEventListener('focus', () => { if (plan) document.body.classList.add('asking'); });
+document.addEventListener('pointerdown', (e) => { if (plan && !$('go').disabled && !e.target.closest('#ask, #change')) search(false); }, true);
+$('ask').addEventListener('keydown', (e) => { if (e.key === 'Escape' && plan) { search(false); $('change').focus(); } });
+
 async function ask(q) {
   $('go').disabled = true;
   document.body.classList.add('busy');
@@ -406,6 +417,7 @@ async function ask(q) {
     show(body);
   } catch (e) {
     const why = e instanceof TypeError || e instanceof SyntaxError ? 'No answer from the server. Try again.' : e.message;
+    document.body.classList.remove('found', 'asking');
     $('status').textContent = plan ? `${why} Still showing ${plan.trip.from} to ${plan.trip.to}.` : why;
   } finally { $('go').disabled = false; document.body.classList.remove('busy'); }
 }
@@ -424,6 +436,7 @@ for (const id of ['slider', 'picks']) $(id).addEventListener('pointerdown', () =
 $('slider').addEventListener('input', (e) => { now.depart = Math.max(ticks[+e.target.value], Math.ceil(plan.now / HALF) * HALF); map.closePopup(); update(); });
 $('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) goto(b.dataset.day); });
 $('now').addEventListener('click', (e) => { if (e.target.closest('#facts')) { open = !open; render(); if (!moved) { fit(); render(); } $('facts')?.focus(); }
+  if (e.target.closest('#change')) search(true);
   if (e.target.closest('#more')) $('info').showModal();
   if (e.target.closest('#spot')) worstPin?.openPopup();
   if (e.target.closest('#back')) { goto(dayKey(now.depart)); $('slider').focus({ preventScroll: true }); } else if (e.target.closest('.switch')) { now.auto = true; bars(); render(); document.querySelector('.via.on')?.focus({ preventScroll: true }); } });

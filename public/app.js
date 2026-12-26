@@ -43,7 +43,7 @@ function iconFor(s) {
 
 // The map: drawn from our own coastline and lakes, so it needs no tile service.
 const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 3, maxZoom: 11, zoomSnap: 0.25, maxBounds: [[-60, -90], [85, 140]] }).setView([64.5, 26], 5);
-if (matchMedia('(min-width:760px)').matches) L.control.zoom({ position: 'topright' }).addTo(map);
+L.control.zoom({ position: 'topright' }).addTo(map);
 for (const [name, z] of [['warn', 340], ['wx', 350], ['others', 410], ['chosen', 420], ['tap', 430]]) map.createPane(name).style.zIndex = z;
 map.getPane('wx').style.pointerEvents = 'none';
 fetch('base.json').then((r) => r.json()).then((b) => {

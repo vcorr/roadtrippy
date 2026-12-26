@@ -399,6 +399,9 @@ function markers(all) {
   if (!coned) cones();
 }
 
+/** Told apart from each other and from the road colours, by colour-blind eyes too. */
+const SKY = { rain: [63, 116, 224], snow: [166, 58, 184], fog: [123, 127, 130] };
+
 /** Rain, snow and fog, each spot shown as it will be when the car is nearest to it. */
 function paintSky() {
   const f = plan.field;
@@ -417,7 +420,7 @@ function paintSky() {
     return { ...g, rain: kind === 'rain' || kind === 'thunder' ? wet : kind === 'sleet' ? wet / 2 : 0, snow: kind === 'snow' ? wet : kind === 'sleet' ? wet / 2 : 0, fog: Math.min(1, (w[2] ?? 0) / 2) };
   }).filter(Boolean);
   const has = (k) => pts.some((p) => p[k] > 0.2);
-  $('skykey').innerHTML = [['rain', T.rain, '#5078dc'], ['snow', T.snow, '#8255d7'], ['fog', T.fog, '#6e7880']].filter(([k]) => has(k)).map(([, n, c]) => `<span style="--c:${c}">${n}</span>`).join('') + dark;
+  $('skykey').innerHTML = Object.keys(SKY).filter(has).map((k) => `<span style="--c:rgb(${SKY[k]})">${T[k]}</span>`).join('') + dark;
   if (!pts.length) return;
   const la = f.points.map((p) => p.lat); const lo = f.points.map((p) => p.lon);
   const pad = f.step;
@@ -445,7 +448,7 @@ function paintSky() {
       const a = Math.max(rain, snow, fog); const t = rain + snow + fog || 1;
       const o = (j * W + i) * 4;
       // rain blue, snow violet, fog grey
-      for (const [k, v] of [[0, [20, 130, 110]], [1, [90, 85, 120]], [2, [215, 215, 128]]]) img.data[o + k] = (v[0] * rain + v[1] * snow + v[2] * fog) / t;
+      for (const k of [0, 1, 2]) img.data[o + k] = (SKY.rain[k] * rain + SKY.snow[k] * snow + SKY.fog[k] * fog) / t;
       img.data[o + 3] = 185 * a * edge;
     }
   }

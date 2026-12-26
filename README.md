@@ -4,7 +4,7 @@ When should we leave, and which way should we go? Type the trip in plain words, 
 
 > I want to drive to Kajaani from Tampere in the next 3 days. When should I go and which route?
 
-The answer is a map. Each road is coloured by how it would drive, with rain (blue), snow (violet), fog (grey) and FMI's warning areas painted on it.
+The answer is a map. Each road is coloured by how it would drive, from green (good) through yellow and orange to red (avoid), with rain (blue), snow (violet), fog (grey) and FMI's warning areas painted on it.
 
 RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. The slider follows the best road for each hour until you tap another road to hold it; tapping the best one lets go again. Darkness is shown too: a black outline on the road, and night shading behind the bars. Roads over a tenth slower than the quickest are left out. Finland only, because that is where the data is good.
 

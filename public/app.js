@@ -12,6 +12,10 @@ let lang = store.get('lang') === 'en' ? 'en' : 'fi';
 let T = TEXT[lang];
 const upper = (s) => s && s[0].toUpperCase() + s.slice(1);
 const dayName = (ms, style = 'long') => upper(nameDay(ms, style, T.locale));
+/** Light or dark: the device decides unless the traveller has. */
+const device = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : device.matches);
+if (['light', 'dark'].includes(store.get('look'))) document.documentElement.dataset.theme = store.get('look');
 /** FMI writes its warnings in both languages. */
 const own = (w, k) => (lang === 'fi' && w[`${k}Fi`]) || w[k];
 const HALF = HOUR / 2;
@@ -410,8 +414,6 @@ function markers(all) {
   }
 }
 
-const night = matchMedia('(prefers-color-scheme: dark)');
-night.addEventListener('change', () => { if (plan) paintSky(); });
 const DUSK = { s: 57, n: 72, w: 12, e: 39, W: 48, H: 72 };
 /** Where each patch of map lies, and how many hours into the drive the car is nearest to it. Kept, as it only changes with the road. */
 let passing = {};
@@ -437,7 +439,7 @@ function paintSky() {
   passingHours(now.r).forEach(({ lat, lon, h }, i) => {
     const gone = Math.max(0, Math.min(1, -sunHeight(now.depart + h * HOUR, lat, lon) / 6));
     // By day a dark page is lifted, by night a light one is dimmed.
-    const [rgb, a] = night.matches ? (gone < 0.5 ? [[150, 175, 205], 0.3 * (1 - 2 * gone)] : [[0, 2, 8], 0.55 * (2 * gone - 1)]) : [[22, 34, 66], 0.46 * gone];
+    const [rgb, a] = isDark() ? (gone < 0.5 ? [[150, 175, 205], 0.3 * (1 - 2 * gone)] : [[0, 2, 8], 0.55 * (2 * gone - 1)]) : [[22, 34, 66], 0.46 * gone];
     img.data.set([...rgb, 255 * a], i * 4);
   });
   x.putImageData(img, 0, 0);
@@ -549,10 +551,18 @@ function speak(l) {
   lang = l; T = TEXT[l]; document.documentElement.lang = l;
   for (const [id, k] of [['map', 'map'], ['panel', 'trip'], ['q', 'input'], ['go', 'go'], ['picks', 'picks'], ['slider', 'slider'], ['credit', 'small'], ['info', 'info']]) $(id).setAttribute('aria-label', T[k]);
   $('q').placeholder = T.hint; $('close').textContent = T.close; $('lang').textContent = T.other; $('lang').lang = l === 'fi' ? 'en' : 'fi';
+  $('look').setAttribute('aria-label', T.look);
+  $('look').innerHTML = Object.entries(T.looks).map(([k, n]) => `<option value="${k}"${k === (store.get('look') ?? 'auto') ? ' selected' : ''}>${n}</option>`).join('');
   $('key').innerHTML = `<b>${T.key}</b>${T.levels.map((x, i) => `<span class="l${i}">${x}</span>`).join('')}`;
   if (plan) { map.closePopup(); $('status').textContent = ''; tabs(); about(); render(); } else if (!preview) greet();
 }
 $('lang').addEventListener('click', () => { const l = lang === 'fi' ? 'en' : 'fi'; store.set(l, 'lang'); speak(l); });
+$('look').addEventListener('change', (e) => {
+  const v = e.target.value; store.set(v, 'look');
+  if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  if (plan) paintSky();
+});
+device.addEventListener('change', () => { if (plan) paintSky(); });
 speak(lang);
 
 if (preview) {

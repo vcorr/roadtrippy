@@ -26,7 +26,7 @@ const FI_WORDS = {
 const SIDES = { western: 'läntinen reitti', eastern: 'itäinen reitti', southern: 'eteläinen reitti', northern: 'pohjoinen reitti', middle: 'keskimmäinen reitti' };
 
 const en = {
-  locale: 'en-GB', other: 'Suomeksi', levels: ['Good', 'Take care', 'Poor', 'Avoid'],
+  locale: 'en-GB', other: 'Suomeksi', look: 'Appearance', looks: { auto: 'Automatic', light: 'Light', dark: 'Dark' }, levels: ['Good', 'Take care', 'Poor', 'Avoid'],
   word: (w) => w, route: (n) => n, number: (n) => n.toFixed(1),
   map: 'Map of the routes and the weather on them', trip: 'Your trip', input: 'Your trip, in your own words', hint: 'Tampere to Kajaani, Sat or Sun', go: 'Find the best drive',
   picks: 'Day, with its best departure', slider: 'Departure time', key: 'Tall bar = worse drive', small: 'Sources and small print', info: 'Warnings and sources', close: 'Close',
@@ -55,7 +55,7 @@ const en = {
 };
 
 const fi = {
-  locale: 'fi-FI', other: 'In English', levels: ['Hyvä', 'Varovasti', 'Huono', 'Vältä'],
+  locale: 'fi-FI', other: 'In English', look: 'Ulkoasu', looks: { auto: 'Automaattinen', light: 'Vaalea', dark: 'Tumma' }, levels: ['Hyvä', 'Varovasti', 'Huono', 'Vältä'],
   word: (w) => FI_WORDS[w] ?? w,
   route: (n) => {
     const via = /^via (.+)$/.exec(n)?.[1];

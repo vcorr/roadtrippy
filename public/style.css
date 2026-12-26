@@ -1,6 +1,6 @@
 /* One colour, one meaning. Green, yellow, orange and red are only ever how a road drives, or a warning of that rank;
    the weather is drawn in signs, night in shade; everything that is merely a control or a place is ink. */
-:root{color-scheme:light dark;--day:light-dark(#f3f4f5,#47505a);--night:light-dark(#b7babf,#07090c);--bg:light-dark(#fff,#101b28);--ink:light-dark(#101820,#eef3f8);--soft:light-dark(#53606d,#a5b3c1);--line:light-dark(#d5dbe1,#33445a);--sea:light-dark(#b9d3e6,#0a1420);--land:light-dark(#e6e7e1,#152230);--home:light-dark(#f7f6f1,#1f2f40);--shore:light-dark(#8fb0c8,#36516b);--l0:light-dark(#1f9d55,#58d0a4);--l1:light-dark(#e2a400,#fadb5a);--l2:light-dark(#e0610f,#f47a2a);--l3:light-dark(#b3122a,#e0245a)}
+:root{color-scheme:light dark;--day:light-dark(#f3f4f5,#47505a);--night:light-dark(#8b93a5,#07090c);--bg:light-dark(#fff,#101b28);--ink:light-dark(#101820,#eef3f8);--soft:light-dark(#53606d,#a5b3c1);--line:light-dark(#d5dbe1,#33445a);--sea:light-dark(#b9d3e6,#0a1420);--land:light-dark(#e6e7e1,#152230);--home:light-dark(#f7f6f1,#1f2f40);--shore:light-dark(#8fb0c8,#36516b);--l0:light-dark(#1f9d55,#58d0a4);--l1:light-dark(#e2a400,#fadb5a);--l2:light-dark(#e0610f,#f47a2a);--l3:light-dark(#b3122a,#e0245a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -160,3 +160,7 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 #look{font:inherit;font-size:14px;min-height:36px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 /* Language, appearance and Close stay in reach however long the warnings are. */
 dialog{padding-bottom:0}#foot{position:sticky;bottom:0;margin:0 -22px;padding:6px 22px 8px;background:var(--bg);border-top:1px solid var(--line)}
+/* Written on the night part of the map. */
+.dusk>span{color:#fff;text-shadow:0 0 3px #0b1526,0 0 3px #0b1526,0 0 3px #0b1526,0 0 5px #0b1526}
+.dusk .wx path{--k:#b5d0ff}.dusk .wx .halo{stroke:#0b1526}
+#credit{background:color-mix(in srgb,var(--bg) 80%,transparent);border-radius:6px 6px 0 0;padding:0 5px}

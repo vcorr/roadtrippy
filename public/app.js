@@ -333,11 +333,11 @@ function markers(all) {
       const c = { x: q.x + (o[0] * (w + 14)) / 2, y: q.y + o[1] };
       return { o, c, cost: hides(c, w - 16, 12) * 10 + Math.abs(o[1]) + (inView(q) && !inView(c, w - 14, 16) ? 1000 : 0) };
     }).sort((x, y) => x.cost - y.cost)[0].o;
-    put(p, `<div class="end${k < 0 ? ' left' : ''}"><span style="translate:0 ${dy}px">${esc(name)}</span></div>`, { interactive: false });
+    put(p, `<div class="end${k < 0 ? ' left' : ''}${dusky(place({ x: q.x + (k * w) / 2, y: q.y }))}"><span style="translate:0 ${dy}px">${esc(name)}</span></div>`, { interactive: false });
     taken.push({ x: q.x, y: q.y, w: 20, h: 20 }, { x: q.x + (k * (w + 14)) / 2, y: q.y + dy, w: w - 6, h: 20 });
   }
   const pinSize = (s) => [Math.max(56, s.p.name.length * 6.2), 34];
-  const pin = (s, b) => (lead(s.p, at(s.p), b), taken.push(b), put(place(b), `<div class="pin ${cls(s.level)}"><b title="${esc(T.word(s.word))}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>`))
+  const pin = (s, b) => (lead(s.p, at(s.p), b), taken.push(b), put(place(b), `<div class="pin ${cls(s.level)}${dusky(place(b))}"><b title="${esc(T.word(s.word))}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>`))
     .bindPopup(`<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${esc(T.word(s.word))}, ${deg(s.temp)}${s.mm >= 0.1 ? `<br>${T.number(s.mm)} mm/h` : ''}${s.gust != null ? `<br>${T.gusts(Math.round(s.gust))}` : ''}${s.vis != null && s.vis < 5000 ? `<br>${T.sight(s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`)}` : ''}${s.disputed ? '<br>${T.disputed}' : ''}`, POPUP);
   // The spot the summary names comes before anything else that wants the space.
   const named = new Set([plan.trip.from, plan.trip.to]);
@@ -409,12 +409,12 @@ function markers(all) {
       let near = null; let far = (plan.field?.step ?? 0) * 0.85;
       for (const p of air) { const m = Math.hypot(p.lat - g.lat, (p.lon - g.lon) / 2.1); if (m < far) { far = m; near = p; } }
       if (!near?.kind || !clear(q, 30, 18) || hides(q, 26, 14)) continue;
-      put(g, `<span class="wxs">${fallen(near.kind, near.much)}</span>`, { interactive: false, zIndexOffset: -500 });
+      put(g, `<span class="wxs${dusky(g)}">${fallen(near.kind, near.much)}</span>`, { interactive: false, zIndexOffset: -500 });
     }
   }
 }
 
-const DUSK = { s: 57, n: 72, w: 12, e: 39, W: 48, H: 72 };
+const DUSK = { s: 57, n: 72, w: 12, e: 39, W: 72, H: 108 };
 /** Where each patch of map lies, and how many hours into the drive the car is nearest to it. Kept, as it only changes with the road. */
 let passing = {};
 function passingHours(r) {
@@ -431,15 +431,23 @@ function passingHours(r) {
     return { lat, lon, h: h / sum };
   });
 }
+let shade = [];
+/** Whether the map is dark at a spot, so that what is written there must be light. */
+function dusky(p) {
+  const merc = (y) => Math.log(Math.tan(Math.PI / 4 + (y * Math.PI) / 360));
+  const j = Math.floor((DUSK.H * (merc(DUSK.n) - merc(p.lat))) / (merc(DUSK.n) - merc(DUSK.s)));
+  const i = Math.floor((DUSK.W * (p.lon - DUSK.w)) / (DUSK.e - DUSK.w));
+  return shade[j * DUSK.W + i] > 0.45 ? ' dusk' : '';
+}
 /** Day and night as the shade of the map, each spot as light or dark as it will be when the car is nearest to it. */
 function paintSky() {
   if (sky) { sky.remove(); sky = null; }
   const c = document.createElement('canvas'); c.width = DUSK.W; c.height = DUSK.H;
   const x = c.getContext('2d'); const img = x.createImageData(DUSK.W, DUSK.H);
-  passingHours(now.r).forEach(({ lat, lon, h }, i) => {
-    const gone = Math.max(0, Math.min(1, -sunHeight(now.depart + h * HOUR, lat, lon) / 6));
+  shade = passingHours(now.r).map(({ lat, lon, h }) => Math.max(0, Math.min(1, (-sunHeight(now.depart + h * HOUR, lat, lon) - 2) / 4))); // full at 6° below the horizon, where the drive counts as dark
+  shade.forEach((gone, i) => {
     // By day a dark page is lifted, by night a light one is dimmed.
-    const [rgb, a] = isDark() ? (gone < 0.5 ? [[150, 175, 205], 0.3 * (1 - 2 * gone)] : [[0, 2, 8], 0.55 * (2 * gone - 1)]) : [[22, 34, 66], 0.46 * gone];
+    const [rgb, a] = isDark() ? (gone < 0.5 ? [[150, 175, 205], 0.3 * (1 - 2 * gone)] : [[0, 2, 8], 0.55 * (2 * gone - 1)]) : [[14, 24, 54], 0.84 * gone];
     img.data.set([...rgb, 255 * a], i * 4);
   });
   x.putImageData(img, 0, 0);

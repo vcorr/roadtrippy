@@ -55,7 +55,7 @@ function iconFor(s) {
 // The map: drawn from our own coastline and lakes, so it needs no tile service.
 const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 3, maxZoom: 11, zoomSnap: 0.25, maxBounds: [[-60, -90], [85, 140]] }).setView([64.5, 26], 5);
 L.control.zoom({ position: 'topright' }).addTo(map);
-for (const [name, z] of [['wx', 340], ['warn', 350], ['others', 410], ['chosen', 420], ['tap', 430], ['leads', 440]]) map.createPane(name).style.zIndex = z;
+for (const [name, z] of [['tint', 330], ['wx', 340], ['warn', 350], ['others', 410], ['chosen', 420], ['tap', 430], ['leads', 440]]) map.createPane(name).style.zIndex = z;
 for (const p of ['wx', 'leads']) map.getPane(p).style.pointerEvents = 'none';
 fetch('base.json').then((r) => r.json()).then((b) => {
   const add = (rings, className) => L.polygon(rings, { className, fillOpacity: 1, interactive: false, smoothFactor: 0.6, pane: 'tilePane', renderer: base }).addTo(map);
@@ -253,7 +253,8 @@ function render() {
 const active = () => plan.warnings.filter((w) => w.from <= d.arrive && w.to >= d.depart);
 function paintWarnings() {
   areas.clearLayers();
-  for (const w of active()) for (const a of w.areas) L.polygon(a, { className: `warn ${esc(w.colour)}`, pane: 'warn', interactive: false, smoothFactor: 0.5 }).addTo(areas);
+  // The tint lies under the night, or it would look like a third kind of dark; the outline stays above it.
+  for (const pane of ['tint', 'warn']) for (const w of active()) for (const a of w.areas) L.polygon(a, { className: `warn ${pane === 'tint' ? 'tint' : 'edge'} ${esc(w.colour)}`, pane, interactive: false, smoothFactor: 0.5 }).addTo(areas);
 }
 
 const siteName = (s) => [s.road ? T.road(s.road) : s.street, s.place].filter(Boolean).join(', ');

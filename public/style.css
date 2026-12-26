@@ -164,3 +164,4 @@ dialog{padding-bottom:0}#foot{position:sticky;bottom:0;margin:0 -22px;padding:6p
 .dusk>span{color:#fff;text-shadow:0 0 3px #0b1526,0 0 3px #0b1526,0 0 3px #0b1526,0 0 5px #0b1526}
 .dusk .wx path{--k:#b5d0ff}.dusk .wx .halo{stroke:#0b1526}
 #credit{background:color-mix(in srgb,var(--bg) 80%,transparent);border-radius:6px 6px 0 0;padding:0 5px}
+svg .warn.tint{stroke:none}svg .warn.edge{fill:none;stroke:light-dark(#b89c00,#a88f00)}svg .warn.edge.orange{stroke:#c96500}svg .warn.edge.red{stroke:#c01020}

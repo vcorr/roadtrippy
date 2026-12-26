@@ -1,0 +1,92 @@
+// Every word the traveller reads, in Finnish and English. The code itself thinks in the English words.
+
+const EXCEPT = {
+  Tampere: 'Tampereen', Turku: 'Turun', Helsinki: 'Helsingin', Hanko: 'Hangon', Lahti: 'Lahden', Vihti: 'Vihdin', Loppi: 'Lopen', Lieto: 'Liedon', Luoto: 'Luodon', Hailuoto: 'Hailuodon',
+  Raahe: 'Raahen', Muurame: 'Muuramen', Rautalampi: 'Rautalammin', Outokumpu: 'Outokummun', Pihtipudas: 'Pihtiputaan', Punkalaidun: 'Punkalaitumen', Virrat: 'Virtain', Juuka: 'Juuan',
+  Varkaus: 'Varkauden', Alavus: 'Alavuden', Nurmes: 'Nurmeksen', Muhos: 'Muhoksen', Kannus: 'Kannuksen', Kaustinen: 'Kaustisen', Vesanto: 'Vesannon', Harjavalta: 'Harjavallan', Pedersöre: 'Pedersören',
+  Uusikaupunki: 'Uudenkaupungin', Uusikaarlepyy: 'Uudenkaarlepyyn', Kristiinankaupunki: 'Kristiinankaupungin', Liminka: 'Limingan', Puolanka: 'Puolangan', Luhanka: 'Luhangan', 'Koski Tl': 'Koski Tl:n',
+};
+const ENDINGS = [[/niemi$/, 'niemen'], [/järvi$/, 'järven'], [/joki$/, 'joen'], [/koski$/, 'kosken'], [/mäki$/, 'mäen'], [/lahti$/, 'lahden'], [/saari$/, 'saaren'], [/ranta$/, 'rannan'], [/salmi$/, 'salmen'], [/nummi$/, 'nummen'], [/lampi$/, 'lammen'], [/virta$/, 'virran'], [/vesi$/, 'veden'], [/kangas$/, 'kankaan'], [/inen$/, 'isten'], [/kk([aäiou])$/, 'k$1n'], [/tt([aäiou])$/, 't$1n'], [/pp([aäiou])$/, 'p$1n'], [/([^e])e$/, '$1een'], [/([aeiouyäöå])$/, '$1n']];
+/** "Kuopio" to "Kuopion", as in "Kuopion kautta". Null when the ending is not one we know. */
+export function genitive(name) {
+  if (EXCEPT[name]) return EXCEPT[name];
+  const e = ENDINGS.find(([r]) => r.test(name));
+  return e ? name.replace(e[0], e[1]) : null;
+}
+
+const FI_WORDS = {
+  Clear: 'Selkeää', Cloudy: 'Pilvistä', 'Partly cloudy': 'Puolipilvistä', Rain: 'Sadetta', Sleet: 'Räntää', Snow: 'Lumisadetta', Fog: 'Sumua', Thunder: 'Ukkosta',
+  'Heavy snow': 'Sakeaa lumisadetta', 'Light snow': 'Heikkoa lumisadetta', 'Blowing snow': 'Tuiskuavaa lunta', 'Light sleet': 'Heikkoa räntää',
+  'Freezing rain': 'Jäätävää sadetta', 'Rain near freezing': 'Sadetta nollan tuntumassa', 'Heavy rain': 'Rankkaa sadetta', 'Light rain': 'Heikkoa sadetta',
+  'Possible ice or slush': 'Mahdollisesti jäätä tai sohjoa', 'Storm gusts': 'Myrskypuuskia', 'Strong gusts': 'Voimakkaita puuskia', Gusty: 'Puuskaista',
+  'Very poor road surface': 'Erittäin huono tienpinta', 'Poor road surface': 'Huono tienpinta', 'Dense fog': 'Tiheää sumua', 'Fog possible': 'Mahdollisesti sumua',
+  'Yellow warning area': 'Keltainen varoitusalue', 'Orange warning area': 'Oranssi varoitusalue', 'Red warning area': 'Punainen varoitusalue',
+  'Slippery road warning': 'Huono ajokeli -varoitus', 'FMI warning': 'Ilmatieteen laitoksen varoitus', 'No forecast': 'Ei ennustetta',
+};
+const SIDES = { western: 'läntinen reitti', eastern: 'itäinen reitti', southern: 'eteläinen reitti', northern: 'pohjoinen reitti', middle: 'keskimmäinen reitti' };
+
+const en = {
+  locale: 'en-GB', other: 'Suomeksi', levels: ['Good', 'Take care', 'Poor', 'Avoid'],
+  word: (w) => w, route: (n) => n, number: (n) => n.toFixed(1),
+  map: 'Map of the routes and the weather on them', trip: 'Your trip', input: 'Your trip, in your own words', hint: 'Tampere to Kajaani, Sat or Sun', go: 'Find the best drive',
+  picks: 'Day, with its best departure', slider: 'Departure time', key: 'Tall bar = worse drive', small: 'Sources and small print', info: 'Warnings and sources', close: 'Close',
+  hello: 'Type a trip in Finland. I’ll find the best hour and road.', tries: ['Tampere to Kajaani, Sat or Sun', 'Helsinki to Rovaniemi this weekend'],
+  checking: 'Checking every road…', again: 'Tap the arrow to check this trip again.', preview: 'This preview holds one saved trip.', silent: 'No answer from the server. Try again.',
+  still: (a, b) => `Still showing ${a} to ${b}.`, none: 'No full forecast for those days yet.', bestDay: 'best day',
+  closed: 'Road closed', dark: 'Dark', driven: 'Driven in the dark', rain: 'Rain', snow: 'Snow', fog: 'Fog',
+  early: (day) => `Early forecast, check again ${day}`, spot: (w, t, p) => `${w} around ${t} near ${p}`, soFar: 'Looks good so far', calm: 'No trouble on the way',
+  works: (m) => `Road works, about ${m} min`, best: 'Best road', same: (n) => `${n > 2 ? 'All roads' : 'Both roads'} much the same`, switchTo: (r, why) => `Switch to ${r}: ${why}`, better: 'better', alike: 'much the same', quicker: (t) => `${t} quicker`,
+  less: (t, k) => `${t} less ${{ rain: 'rain', icy: 'rain near freezing', snow: 'snow', sleet: 'sleet', ice: 'ice or slush', surface: 'poor road', fog: 'fog', wind: 'strong wind', warning: 'warned road', works: 'road works', dark: 'dark' }[k]}`,
+  milder: 'milder weather', shutElsewhere: 'the other is closed',
+  kinder: (a, b) => `${a} is milder, but arrives ${b}`, least: 'Least bad time', breaks: (t) => `${t} with breaks`, bestAt: (t) => `Best at ${t}`,
+  warnings: (n) => `${n} warning${n > 1 ? 's' : ''}`, warningsTitle: 'Warnings', change: 'Change the trip', more: 'Details', fewer: 'Less',
+  spoken: (day, a, b, r, l, s) => `${day} ${a}, arriving ${b}, ${r}. ${l}. ${s}`, near: (w, p) => `${w} near ${p}.`,
+  road: (n) => `Road ${n}`, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], everyDay: 'every day',
+  detour: 'Detour in use', stops: 'Traffic stopped at times', lights: 'Temporary lights, one direction at a time', narrow: 'Lanes narrowed or closed', limit: (v, far) => `${v} km/h${far ? ` for ${far}` : ''}`,
+  crew: (when, busy) => `Work on ${when}. ${busy ? 'Expect it when you pass.' : 'Nobody working when you pass.'}`, site: { works: 'Road works', accident: 'Accident', notice: 'Traffic notice' },
+  gusts: (v) => `Gusts ${v} m/s`, sight: (v) => `Visibility ${v}`, disputed: 'FMI’s forecasts disagree',
+  absent: (x) => `Not available just now: ${x}.`, missing: { warnings: 'FMI’s official warnings', field: 'the weather layer on the map', works: 'Fintraffic’s road works', roads: 'Fintraffic’s road-surface forecast', second: 'FMI’s visibility forecast' },
+  colours: 'On the map, blue is rain, violet is snow and grey is fog, each as it will be when you are nearest to it.', issued: (t) => `Forecast issued by FMI ${t}.`, fetched: (t) => `Forecast fetched ${t}.`, guide: 'A guide, not a guarantee.',
+  sources: '<a href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a>. Road surfaces, road works and closures: <a href="https://www.digitraffic.fi/en/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Routes by <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Coastline and lakes from Natural Earth.',
+  // from the server
+  empty: 'Tell me where you are going.', noKey: 'The server has no GRAPHHOPPER_API_KEY yet. See the README.', busy: 'The map service only allows a few searches a minute. Wait a minute and try again.', changing: 'FMI is changing forecasts just now. Try again in a minute.', down: 'A map or weather service did not answer. Try again in a moment.',
+  noEnds: 'Where from, and where to? For example: “Tampere to Kajaani, Saturday or Sunday”.', noTo: (a) => `Where are you going from ${a}? Add “to” and a place.`, noFrom: () => 'Where are you starting from? Add “from” and a place.',
+  tooFar: 'That is beyond the forecast. Try a day within the next nine.', unknown: (p) => `I could not find “${p}” in Finland, which is all I cover.`, noRoad: (a, b) => `I could not find a road from ${a} to ${b}.`,
+};
+
+const fi = {
+  locale: 'fi-FI', other: 'In English', levels: ['Hyvä', 'Varovasti', 'Huono', 'Vältä'],
+  word: (w) => FI_WORDS[w] ?? w,
+  route: (n) => {
+    const via = /^via (.+)$/.exec(n)?.[1];
+    if (via) { const g = genitive(via); return g ? `${g} kautta` : `reitti ${via}`; }
+    if (n === 'direct') return 'suora reitti';
+    return SIDES[/^(\w+) road$/.exec(n)?.[1]] ?? n.replace(/^road /, 'tie ');
+  },
+  number: (n) => n.toFixed(1).replace('.', ','),
+  map: 'Kartta reiteistä ja niiden säästä', trip: 'Matkasi', input: 'Matkasi omin sanoin', hint: 'Tampereelta Kajaaniin huomenna', go: 'Etsi paras ajankohta ja reitti',
+  picks: 'Päivä ja sen paras lähtöaika', slider: 'Lähtöaika', key: 'Korkea = huonompi keli', small: 'Lähteet ja lisätiedot', info: 'Varoitukset ja lähteet', close: 'Sulje',
+  hello: 'Kirjoita matkasi Suomessa. Etsin parhaan lähtöajan ja reitin.', tries: ['Tampereelta Kajaaniin huomenna', 'Helsingistä Rovaniemelle viikonloppuna'],
+  checking: 'Tarkistan kaikki reitit…', again: 'Tarkista matka uudelleen painamalla nuolta.', preview: 'Esikatselussa on yksi tallennettu matka.', silent: 'Palvelin ei vastannut. Yritä uudelleen.',
+  still: (a, b) => `Näkyvissä on yhä ${a}–${b}.`, none: 'Näille päiville ei ole vielä koko ennustetta.', bestDay: 'paras päivä',
+  closed: 'Tie suljettu', dark: 'Pimeää', driven: 'Ajetaan pimeässä', rain: 'Sade', snow: 'Lumi', fog: 'Sumu',
+  early: (day) => `Alustava ennuste, tarkista ${day}`, spot: (w, t, p) => `${w} noin klo ${t}, ${p}`, soFar: 'Näyttää toistaiseksi hyvältä', calm: 'Matkalla ei ole ongelmia',
+  works: (m) => `Tietöitä, noin ${m} min`, best: 'Paras', same: (n) => `${n > 2 ? 'Kaikki reitit' : 'Molemmat reitit'} lähes yhtä hyviä`, switchTo: (r, why) => `Vaihda: ${r}, ${why}`, better: 'parempi', alike: 'lähes yhtä hyvä', quicker: (t) => `${t} nopeampi`,
+  less: (t, k) => `${t} vähemmän ${{ rain: 'sadetta', icy: 'sadetta nollan tuntumassa', snow: 'lumisadetta', sleet: 'räntää', ice: 'jäätä tai sohjoa', surface: 'huonoa tietä', fog: 'sumua', wind: 'kovaa tuulta', warning: 'varoitusaluetta', works: 'viivettä tietöistä', dark: 'pimeää' }[k]}`,
+  milder: 'helpompi keli', shutElsewhere: 'toinen on suljettu',
+  kinder: (a, b) => `Klo ${a} on helpompi, mutta perillä vasta ${b}`, least: 'Vähiten huono aika', breaks: (t) => `${t} taukoineen`, bestAt: (t) => `Paras klo ${t}`,
+  warnings: (n) => (n > 1 ? `${n} varoitusta` : '1 varoitus'), warningsTitle: 'Varoitukset', change: 'Vaihda matkaa', more: 'Lisää', fewer: 'Vähemmän',
+  spoken: (day, a, b, r, l, s) => `${day} klo ${a}, perillä ${b}, ${r}. ${l}. ${s}`, near: (w, p) => `${w}, ${p}.`,
+  road: (n) => `Tie ${n}`, days: ['su', 'ma', 'ti', 'ke', 'to', 'pe', 'la'], everyDay: 'joka päivä',
+  detour: 'Kiertotie käytössä', stops: 'Liikenne pysäytetään ajoittain', lights: 'Liikennevalot, yksi suunta kerrallaan', narrow: 'Kaistoja kavennettu tai suljettu', limit: (v, far) => `${v} km/h${far ? `, matka ${far}` : ''}`,
+  crew: (when, busy) => `Työpäivät: ${when}. ${busy ? 'Työt ovat luultavasti käynnissä, kun ajat ohi.' : 'Töitä ei tehdä, kun ajat ohi.'}`, site: { works: 'Tietyö', accident: 'Onnettomuus', notice: 'Liikennetiedote' },
+  gusts: (v) => `Puuskat ${v} m/s`, sight: (v) => `Näkyvyys ${v}`, disputed: 'Ilmatieteen laitoksen ennusteet eroavat toisistaan',
+  absent: (x) => `Juuri nyt ei saatavilla: ${x}.`, missing: { warnings: 'Ilmatieteen laitoksen varoitukset', field: 'kartan säätaso', works: 'Fintrafficin tietyöt', roads: 'Fintrafficin tienpintaennuste', second: 'Ilmatieteen laitoksen näkyvyysennuste' },
+  colours: 'Kartalla sininen on sadetta, violetti lunta ja harmaa sumua: sellaisena kuin sää on, kun olet lähimpänä paikkaa.', issued: (t) => `Ilmatieteen laitoksen ennuste, julkaistu ${t}.`, fetched: (t) => `Ennuste haettu ${t}.`, guide: 'Arvio, ei tae.',
+  sources: '<a href="https://www.ilmatieteenlaitos.fi/avoin-data">Ilmatieteen laitos</a>. Tienpinnat, tietyöt ja suljetut tiet: <a href="https://www.digitraffic.fi/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Reitit: <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMapin tekijät</a>. Rantaviiva ja järvet: Natural Earth.',
+  empty: 'Kerro, minne olet menossa.', noKey: 'Palvelimelta puuttuu GRAPHHOPPER_API_KEY. Katso README.', busy: 'Karttapalvelu sallii vain muutaman haun minuutissa. Odota hetki ja yritä uudelleen.', changing: 'Ilmatieteen laitos vaihtaa juuri ennustetta. Yritä uudelleen minuutin päästä.', down: 'Kartta- tai sääpalvelu ei vastannut. Yritä hetken päästä uudelleen.',
+  noEnds: 'Mistä mihin? Esimerkiksi: ”Tampereelta Kajaaniin lauantaina tai sunnuntaina”.', noTo: (a) => `Mihin olet menossa? Lähtöpaikka on ${a}. Lisää määränpää, esimerkiksi ”Kajaaniin”.`, noFrom: () => 'Mistä lähdet? Lisää lähtöpaikka, esimerkiksi ”Tampereelta”.',
+  tooFar: 'Ennuste ei yllä noin pitkälle. Valitse päivä seuraavien yhdeksän joukosta.', unknown: (p) => `En löytänyt paikkaa ”${p}” Suomesta. Muita maita en tunne.`, noRoad: (a, b) => `En löytänyt reittiä ${a}–${b}.`,
+};
+
+export const TEXT = { fi, en };

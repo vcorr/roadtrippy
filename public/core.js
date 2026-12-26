@@ -14,7 +14,7 @@ export function zoned(y, m, d, h) {
   return guess - off(guess - off(guess));
 }
 export const clock = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
-export const dayName = (ms, style = 'long') => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: style }).format(ms);
+export const dayName = (ms, style = 'long', locale = 'en-GB') => new Intl.DateTimeFormat(locale, { timeZone: TZ, weekday: style }).format(ms);
 export const dayKey = (ms) => { const p = localParts(ms); return `${p.y}-${p.m}-${p.d}`; };
 
 /** Sun's height in degrees; accurate to well under a degree, plenty for "is it dark". */
@@ -213,4 +213,27 @@ export function recommend(plan) {
   const days = Map.groupBy ? [...Map.groupBy(all, (d) => dayKey(d.depart)).values()] : Object.values(all.reduce((o, d) => { (o[dayKey(d.depart)] ??= []).push(d); return o; }, {}));
   return days.map((ds) => ds.filter((d) => d.score - ds[0].score < same(d)).reduce((a, b) => (b.dark < a.dark - 0.1 ? b : a)))
     .sort((a, b) => a.score - b.score);
+}
+
+const KINDS = [['icy', /near freezing|Freezing rain/], ['rain', /[Rr]ain|Thunder/], ['snow', /[Ss]now/], ['sleet', /[Ss]leet/], ['ice', /ice or slush/], ['surface', /road surface/], ['fog', /[Ff]og/], ['wind', /[Gg]ust/], ['warning', /warning area/]];
+/**
+ * The main reason one drive beats another: { kind, hours }, or { kind } alone when the trouble is
+ * milder rather than shorter. Null when nothing stands out, as between near-equals.
+ */
+export function whyBetter(a, b) {
+  if (b.closed && !a.closed) return { kind: 'closed' };
+  if (b.score - a.score < same(a)) return null;
+  const sum = (d) => d.stops.reduce((o, s) => {
+    if (!s.level) return o;
+    const k = KINDS.find(([, r]) => r.test(s.word))?.[0] ?? 'warning';
+    o[k] ??= { hours: 0, cost: 0 }; o[k].hours += s.dt; o[k].cost += COST[s.level] * s.dt;
+    return o;
+  }, {});
+  const [x, y] = [sum(a), sum(b)];
+  const gains = Object.keys(y).map((kind) => ({ kind, hours: y[kind].hours - (x[kind]?.hours ?? 0), gain: y[kind].cost - (x[kind]?.cost ?? 0) }));
+  gains.push({ kind: 'works', hours: (b.lost - a.lost) / 60, gain: PER_HOUR_LOST * (b.lost - a.lost) / 60 });
+  const longer = (b.arrive - b.depart - a.arrive + a.depart) / HOUR;
+  gains.push({ kind: 'quicker', hours: longer, gain: PER_HOUR * longer });
+  const top = gains.sort((p, q) => q.gain - p.gain)[0];
+  return top.hours >= 1 / 12 ? { kind: top.kind, hours: top.hours } : { kind: 'milder' };
 }

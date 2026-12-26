@@ -8,6 +8,8 @@ The answer is a map. Each road is coloured by how it would drive, with rain (blu
 
 RoadTrippy ranks the departures and roads by the weather you would meet *at the hour you reach each place*. A slider then lets you move the departure and watch the storm slide off the route, or onto it. The slider follows the best road for each hour until you tap another road to hold it; tapping the best one lets go again. Darkness is shown too: a black outline on the road, and night shading behind the bars. Roads over a tenth slower than the quickest are left out. Finland only, because that is where the data is good.
 
+The app speaks Finnish, with a switch to English beside the warnings and sources. All its words are in `public/text.js`. When one road is clearly better, it says why: the largest difference between it and its closest rival.
+
 ## Run it
 
 You need Node 20 or newer and a [GraphHopper](https://www.graphhopper.com/) API key. There is nothing to install.

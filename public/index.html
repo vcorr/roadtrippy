@@ -1,38 +1,38 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>RoadTrippy</title>
-<meta name="claude:search" content="A road trip weather map of Finland. Type a trip in plain words and the map shows each road coloured by driving conditions, with rain, snow and fog painted where you would meet them. Drag the departure slider to move the weather off your route.">
+<meta name="claude:search" content="Suomen automatkojen sääkartta. Kirjoita matka omin sanoin, niin näet kullakin reitillä ajokelin, sateen, lumen, sumun ja tietyöt sekä parhaan lähtöajan. Suomeksi ja englanniksi.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <h1 class="sr">RoadTrippy</h1>
-<main id="map" aria-label="Map of the routes and the weather on them"></main>
+<main id="map" aria-label="Kartta reiteistä ja niiden säästä"></main>
 <p id="skykey"></p>
-<section id="panel" aria-label="Your trip">
+<section id="panel" aria-label="Matkasi">
 <form id="ask">
-  <input id="q" aria-label="Your trip, in your own words" maxlength="300" enterkeyhint="search" autocomplete="off" placeholder="Tampere to Kajaani, Sat or Sun">
-  <button id="go" aria-label="Find the best drive"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button>
+  <input id="q" aria-label="Matkasi omin sanoin" maxlength="300" enterkeyhint="search" autocomplete="off" placeholder="Tampereelta Kajaaniin huomenna">
+  <button id="go" aria-label="Etsi paras ajankohta ja reitti"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button>
 </form>
 <p id="status" role="status"></p>
 <div id="result" hidden>
-  <div id="picks" role="group" aria-label="Day, with its best departure"></div>
+  <div id="picks" role="group" aria-label="Päivä ja sen paras lähtöaika"></div>
   <div id="now"></div>
   <p id="live" class="sr" aria-live="polite"></p>
   <div id="time">
-    <p id="key"><b>Tall bar = worse drive</b><span class="l0">Good</span><span class="l1">Take care</span><span class="l2">Poor</span><span class="l3">Avoid</span></p>
+    <p id="key"></p>
     <div id="bars"></div>
-    <input id="slider" type="range" step="1" aria-label="Departure time">
+    <input id="slider" type="range" step="1" aria-label="Lähtöaika">
     <div id="days" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
   </div>
-  <button id="credit" aria-label="Sources and small print">FMI, Fintraffic, GraphHopper, © OpenStreetMap</button>
+  <button id="credit" aria-label="Lähteet ja lisätiedot">FMI, Fintraffic, GraphHopper, © OpenStreetMap</button>
 </div>
 </section>
-<dialog id="info" aria-label="Warnings and sources"><div id="infotext"></div><button id="close">Close</button></dialog>
+<dialog id="info" aria-label="Varoitukset ja lähteet"><div id="infotext" tabindex="-1" autofocus></div><div id="foot"><button id="lang"></button><button id="close">Sulje</button></div></dialog>
 <script src="vendor/leaflet.js"></script>
 <script type="module" src="app.js"></script>
 </body>

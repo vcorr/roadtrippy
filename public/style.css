@@ -149,3 +149,5 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 /* Labels stand beside the road, each tied to its spot by a thin line. */
 .lead{stroke:var(--ink);stroke-width:1.5;fill:none}.lead.halo{stroke:var(--bg);stroke-width:4}
 .foot{fill:var(--bg);fill-opacity:1;stroke:var(--ink);stroke-width:1.5}
+#foot{display:flex;justify-content:space-between;align-items:center;gap:12px}#lang{border:0;background:none;padding:8px 0;min-height:40px;color:var(--ink);text-decoration:underline;font-size:14px}
+#infotext{outline:0}

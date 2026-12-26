@@ -5,7 +5,7 @@ import { TEXT } from './public/text.js';
 
 try { process.loadEnvFile(new URL('.env', import.meta.url)); } catch { /* no .env: use the environment */ }
 const KEY = process.env.GRAPHHOPPER_API_KEY;
-const FILES = { '/': ['index.html', 'text/html'], '/style.css': ['style.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'], '/core.js': ['core.js', 'text/javascript'], '/text.js': ['text.js', 'text/javascript'], '/base.json': ['base.json', 'application/json'], '/vendor/leaflet.js': ['vendor/leaflet.js', 'text/javascript'], '/vendor/leaflet.css': ['vendor/leaflet.css', 'text/css'] };
+const FILES = { '/': ['index.html', 'text/html'], '/style.css': ['style.css', 'text/css'], '/app.js': ['app.js', 'text/javascript'], '/core.js': ['core.js', 'text/javascript'], '/text.js': ['text.js', 'text/javascript'], '/places.js': ['places.js', 'text/javascript'], '/base.json': ['base.json', 'application/json'], '/vendor/leaflet.js': ['vendor/leaflet.js', 'text/javascript'], '/vendor/leaflet.css': ['vendor/leaflet.css', 'text/css'] };
 
 const json = (res, code, body) => res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify(body));
 
@@ -13,10 +13,11 @@ export const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/plan') {
     const T = url.searchParams.get('lang') === 'en' ? TEXT.en : TEXT.fi;
-    const q = url.searchParams.get('q')?.trim();
-    if (!q) return json(res, 400, { error: T.empty });
+    const [from, to] = ['from', 'to'].map((k) => url.searchParams.get(k)?.trim());
+    if (!to) return json(res, 400, { error: T.noTo });
+    if (!from) return json(res, 400, { error: T.noFrom });
     if (!KEY) return json(res, 503, { error: T.noKey });
-    try { return json(res, 200, await plan(q, KEY, Date.now(), T)); } catch (e) {
+    try { return json(res, 200, await plan(from, to, KEY, Date.now(), T)); } catch (e) {
       if (e instanceof Ask) return json(res, 422, { error: e.message });
       console.error(e.message);
       if (/graphhopper.*429/.test(e.message)) return json(res, 503, { error: T.busy });

@@ -1,5 +1,6 @@
 /* global L */
 import { HOUR, TZ, bestRoad, clock, dayKey, dayName as nameDay, drive, kindOf, recommend, same, sunHeight, whyBetter } from './core.js';
+import { PLACES } from './places.js';
 import { TEXT } from './text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -67,32 +68,59 @@ const areas = L.layerGroup().addTo(map);
 const pins = L.layerGroup().addTo(map);
 let sky; let plan; let picks = []; let now; let ticks = []; let tags = [];
 
-/** A card for each day, when there is more than one to choose from. */
+/** A card for each day the forecast reaches, and a star on the best of the first few on show. */
 function tabs() {
-  $('picks').innerHTML = plan.trip.days.filter((t) => t + 23.5 * HOUR >= plan.now).map((t) => {
+  const days = plan.trip.days.filter((t) => picks.some((q) => dayKey(q.depart) === dayKey(t)) || dayKey(t) === anchor);
+  const first = Math.max(0, days.findIndex((t) => dayKey(t) === anchor) - 1);
+  const near = days.slice(first, first + 4).map(dayKey);
+  const star = near.length > 1 && picks.find((x) => near.includes(dayKey(x.depart)));
+  $('picks').innerHTML = days.map((t) => {
     const x = picks.find((q) => dayKey(q.depart) === dayKey(t));
-    return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}"><span>${dayName(t, 'short')}${x ? ` <i>${clock(x.depart)}</i>${x === picks[0] && picks.length > 1 ? ' <b aria-label="${T.bestDay}">★</b>' : ''}` : ''}<small>${x ? amount(x) : T.word('No forecast')}</small></span></button>`;
+    return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}"><span>${dayName(t, 'short')}${x ? ` <i>${clock(x.depart)}</i>${x === star ? ` <b aria-label="${T.bestDay}">★</b>` : ''}` : ''}<small>${x ? amount(x) : T.word('No forecast')}</small></span></button>`;
   }).join('');
-  $('picks').hidden = $('picks').children.length < 2;
-  $('picks').classList.toggle('many', $('picks').children.length > 3);
+  $('picks').hidden = days.length < 2;
+  $('picks').classList.toggle('many', days.length > 3);
 }
 
+let anchor; // the day asked for: the cards start from the one before it
+/** The soonest departure there still is. */
+const soonest = () => Math.ceil(plan.now / HALF) * HALF;
 function show(p) {
   plan = p;
   picks = recommend(p);
-  now = picks[0] ? { r: picks[0].r, depart: picks[0].depart, auto: true } : { r: 0, depart: Math.max(Math.ceil(p.now / HALF) * HALF, p.trip.days[0] + 9 * HOUR), auto: true };
-  setDay(dayKey(now.depart));
   $('result').hidden = false;
   search(false);
   $('status').textContent = picks.length ? '' : T.none;
-  tabs();
   tags = p.routes.map((r, i) => labelSpot(p, r, i));
   about();
-  $('picks').querySelector(`[data-day="${dayKey(now.depart)}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
-  bars();
-  render(); // first, so the panel has its real height when the map is fitted above it
+  leave($('when').value);
   fit();
   render();
+}
+
+/** Go to the day asked for: its best departure, or this very moment. */
+function leave(day) {
+  now = { r: 0, depart: soonest(), auto: true };
+  anchor = day || dayKey(now.depart);
+  tabs();
+  if (day) goto(day); else { setDay(anchor); bars(); render(); }
+  reveal(anchor);
+}
+/** Bring a day's card into view, with the day before it alongside. */
+function reveal(day, behavior = 'auto') {
+  const card = document.getElementById(`day${day}`); if (!card) return;
+  $('picks').scrollTo({ left: (card.previousElementSibling ?? card).offsetLeft - $('picks').firstElementChild.offsetLeft, behavior });
+}
+
+/** The same time of day, a day earlier or later. */
+function step(n) {
+  const i = plan.trip.days.findIndex((t) => dayKey(t) === dayKey(now.depart)) + n;
+  const at = ticks.indexOf(now.depart);
+  if (!plan.trip.days[i]) return;
+  setDay(dayKey(plan.trip.days[i]));
+  now.depart = Math.max(ticks[at], soonest());
+  map.closePopup(); bars(); render();
+  reveal(dayKey(now.depart), 'smooth');
 }
 
 /** The slider covers one day, in half hours. */
@@ -175,6 +203,9 @@ function render() {
   d = all[now.r];
   $('slider').value = ticks.indexOf(now.depart);
   $('slider').setAttribute('aria-valuetext', `${dayName(d.depart)} ${clock(d.depart)}, ${T.levels[d.verdict]}`);
+  const day = plan.trip.days.findIndex((t) => dayKey(t) === dayKey(now.depart));
+  $('prev').disabled = !plan.trip.days[day - 1] || plan.trip.days[day] <= soonest();
+  $('next').disabled = !plan.trip.days[day + 1] || !picks.some((x) => x.depart >= plan.trip.days[day + 1]);
   document.querySelectorAll('.pick').forEach((e) => e.setAttribute('aria-pressed', e.dataset.day === dayKey(now.depart)));
 
   const ok = d.covered >= 0.95;
@@ -218,7 +249,7 @@ function render() {
   const rests = d.breaks ? `<span class="bit">${T.breaks(clock(d.arrive + d.breaks * HOUR))}</span>` : '';
   // Away from the day's best hour, by more than a near-tie: name it, and offer the way back.
   const top = picks.find((x) => dayKey(x.depart) === dayKey(d.depart));
-  const back = top && ok && !road.includes('switch') && d.score - top.score > same(d) ? `<button class="switch" id="back">${T.bestAt(clock(top.depart))}</button>` : '';
+  const back = top && ok && top.verdict <= d.verdict && !road.includes('switch') && d.score - top.score > same(d) ? `<button class="switch" id="back">${T.bestAt(clock(top.depart))}</button>` : '';
   $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span><span id="side">${plan.warnings.length ? `<button id="more" aria-label="${T.warnings(plan.warnings.length)}" title="${T.warningsTitle}"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3zM12 10v4.5M12 17v.6"/></svg>${plan.warnings.length}</button>` : ''}<button id="change" aria-label="${T.change}" title="${T.change}"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></span>${ok ? `<span class="what">${road}${back}${rests}${dim}${least}${again}</span><span class="what">${shut ? cones : ''}${say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : ''}${rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : ''}</span>${open ? `<span class="what">${rest}</span>` : ''}` : ''}`;
 
   clearTimeout(telling); // spoken once the slider rests, not at every step
@@ -484,7 +515,7 @@ function fallen(kind, much) {
 function goto(k) {
   const x = picks.find((q) => dayKey(q.depart) === k);
   setDay(k);
-  now = { r: x?.r ?? now.r, depart: x?.depart ?? Math.max(ticks[18], Math.ceil(plan.now / HALF) * HALF), auto: true };
+  now = { r: x?.r ?? now.r, depart: x?.depart ?? Math.max(ticks[18], soonest()), auto: true };
   map.closePopup(); bars(); render();
 }
 
@@ -503,22 +534,35 @@ function about() {
 function search(open) {
   document.body.classList.toggle('found', !open);
   document.body.classList.toggle('asking', open);
-  if (open) { $('q').focus(); $('q').select(); } else $('q').blur();
+  if (open) { $('to').focus(); $('to').select(); } else for (const k of ['from', 'to', 'when']) $(k).blur();
 }
-$('q').addEventListener('focus', () => { if (plan) document.body.classList.add('asking'); });
+for (const k of ['from', 'to']) $(k).addEventListener('focus', () => { if (plan) document.body.classList.add('asking'); $(k).select(); });
 document.addEventListener('pointerdown', (e) => { if (plan && !$('go').disabled && !e.target.closest('#ask, #change')) search(false); }, true);
 $('ask').addEventListener('keydown', (e) => { if (e.key === 'Escape' && plan) { search(false); $('change').focus(); } });
+$('cancel').addEventListener('click', () => { search(false); $('change')?.focus(); });
 
-async function ask(q) {
+/** Where the traveller is, to about a hundred metres. Asked only when the start is left empty. */
+const here = () => new Promise((yes, no) => {
+  const fail = () => no(new Error(T.noHere));
+  if (!navigator.geolocation) fail();
+  else navigator.geolocation.getCurrentPosition(({ coords: c }) => yes(`@${c.latitude.toFixed(3)},${c.longitude.toFixed(3)}`), fail, { timeout: 10e3, maximumAge: 5 * 60e3 });
+});
+let asked; // the ends of the trip on show
+async function ask(from, to) {
   $('go').disabled = true;
   document.body.classList.add('busy');
   $('status').textContent = T.checking;
   try {
-    const res = await fetch(`/api/plan?lang=${lang}&q=${encodeURIComponent(q)}`);
+    const start = from || await here();
+    const res = await fetch(`/api/plan?${new URLSearchParams({ lang, from: start, to })}`);
     const body = await res.json();
     if (!res.ok) throw new Error(body.error);
-    store.set(q);
-    show(body);
+    // Show a known town by its name, however it was typed.
+    if (from && PLACES.includes(body.trip.from)) $('from').value = body.trip.from;
+    if (PLACES.includes(body.trip.to)) $('to').value = body.trip.to;
+    asked = [$('from').value, $('to').value].join('|');
+    store.set(JSON.stringify([$('from').value, $('to').value]));
+    whens(); show(body);
   } catch (e) {
     const why = e instanceof TypeError || e instanceof SyntaxError ? T.silent : e.message;
     document.body.classList.remove('found', 'asking');
@@ -531,13 +575,16 @@ moved = false;
 const preview = document.documentElement.dataset.preview;
 $('ask').addEventListener('submit', (e) => {
   e.preventDefault();
-  const q = $('q').value.trim();
-  $('q').blur();
-  if (preview) $('status').textContent = T.preview;
-  else if (q) ask(q);
+  const [from, to] = [$('from').value.trim(), $('to').value.trim()];
+  if (!to) { $('to').focus(); $('status').textContent = T.noTo; return; }
+  document.activeElement.blur();
+  // Every day is already here: only a new road, or an old forecast, needs a new search.
+  if (plan && (preview ? [plan.trip.from, plan.trip.to].join('|') : asked) === [from, to].join('|') && (preview || Date.now() - plan.now < 15 * 60e3)) { search(false); $('status').textContent = ''; leave($('when').value); }
+  else if (preview) $('status').textContent = T.preview;
+  else ask(from, to);
 });
 for (const id of ['slider', 'picks']) $(id).addEventListener('pointerdown', () => { if (plan && !$('go').disabled) $('status').textContent = ''; });
-$('slider').addEventListener('input', (e) => { now.depart = Math.max(ticks[+e.target.value], Math.ceil(plan.now / HALF) * HALF); map.closePopup(); update(); });
+$('slider').addEventListener('input', (e) => { now.depart = Math.max(ticks[+e.target.value], soonest()); map.closePopup(); update(); });
 $('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) goto(b.dataset.day); });
 $('now').addEventListener('click', (e) => { if (e.target.closest('#facts')) { open = !open; render(); if (!moved) { fit(); render(); } $('facts')?.focus(); }
   if (e.target.closest('#change')) search(true);
@@ -549,21 +596,29 @@ $('close').addEventListener('click', () => $('info').close());
 map.on('zoomend', () => { map.getContainer().classList.toggle('close', map.getZoom() > 9); if (plan) markers(plan.routes.map((_, i) => drive(plan, i, now.depart))); });
 map.on('resize', () => { if (plan) { if (!moved) fit(); update(); } });
 
-$('status').addEventListener('click', (e) => { const t = e.target.closest('.try')?.textContent; if (t) { $('q').value = t; ask(t); } });
+$('swap').addEventListener('click', () => { [$('from').value, $('to').value] = [$('to').value, $('from').value]; if (!$('to').value) $('to').focus(); });
+$('from').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('to').value.trim()) { e.preventDefault(); $('to').focus(); } });
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+$('places').innerHTML = PLACES.map((p) => `<option value="${p}">`).join('');
 
-/** What the page says before there is any trip on it. */
-function greet() {
-  if (store.get()) $('status').textContent = T.again;
-  else $('status').innerHTML = `${T.hello}<span>${T.tries.map((t) => `<button class="try">${t}</button>`).join('')}</span>`;
+/** Now, or any later day the forecast reaches. */
+function whens() {
+  const was = $('when').value; const today = plan?.now ?? Date.now(); const noon = new Date(today); const seen = new Set([dayKey(today)]);
+  const label = new Intl.DateTimeFormat(T.locale, { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'numeric' });
+  const later = Array.from({ length: 9 }, (_, i) => +noon + (i + 1) * 24 * HOUR).filter((t) => !seen.has(dayKey(t)) && seen.add(dayKey(t)));
+  $('when').innerHTML = `<option value="">${T.leaveNow}</option>${later.map((t) => `<option value="${dayKey(t)}">${upper(label.format(t))}</option>`).join('')}`;
+  $('when').value = was; if ($('when').selectedIndex < 0) $('when').value = '';
 }
 function speak(l) {
   lang = l; T = TEXT[l]; document.documentElement.lang = l;
-  for (const [id, k] of [['map', 'map'], ['panel', 'trip'], ['q', 'input'], ['go', 'go'], ['picks', 'picks'], ['slider', 'slider'], ['credit', 'small'], ['info', 'info']]) $(id).setAttribute('aria-label', T[k]);
-  $('q').placeholder = T.hint; $('close').textContent = T.close; $('lang').textContent = T.other; $('lang').lang = l === 'fi' ? 'en' : 'fi';
+  for (const [id, k] of [['map', 'map'], ['panel', 'trip'], ['from', 'from'], ['to', 'to'], ['when', 'when'], ['swap', 'swap'], ['prev', 'prev'], ['next', 'next'], ['go', 'go'], ['picks', 'picks'], ['slider', 'slider'], ['credit', 'small'], ['info', 'info']]) $(id).setAttribute('aria-label', T[k]);
+  $('from').placeholder = T.here; $('to').placeholder = T.to; $('go').textContent = T.find; $('cancel').textContent = T.close; whens();
+  $('close').textContent = T.close; $('lang').textContent = T.other; $('lang').lang = l === 'fi' ? 'en' : 'fi';
   $('look').setAttribute('aria-label', T.look);
   $('look').innerHTML = Object.entries(T.looks).map(([k, n]) => `<option value="${k}"${k === (store.get('look') ?? 'auto') ? ' selected' : ''}>${n}</option>`).join('');
   $('key').innerHTML = `<b>${T.key}</b>${T.levels.map((x, i) => `<span class="l${i}">${x}</span>`).join('')}`;
-  if (plan) { map.closePopup(); $('status').textContent = ''; tabs(); about(); render(); } else if (!preview) greet();
+  if (plan) { map.closePopup(); $('status').textContent = ''; tabs(); about(); render(); } else if (!preview) $('status').textContent = store.get() ? '' : T.hello;
 }
 $('lang').addEventListener('click', () => { const l = lang === 'fi' ? 'en' : 'fi'; store.set(l, 'lang'); speak(l); });
 $('look').addEventListener('change', (e) => {
@@ -576,6 +631,8 @@ speak(lang);
 
 if (preview) {
   const p = await (await fetch('preview.json')).json();
-  $('q').value = p.text;
-  show(p);
-} else if (store.get()) $('q').value = store.get();
+  $('from').value = p.trip.from; $('to').value = p.trip.to;
+  show(p); whens();
+} else {
+  try { [$('from').value, $('to').value] = JSON.parse(store.get()); } catch { /* nothing kept, or kept by an older version */ }
+}

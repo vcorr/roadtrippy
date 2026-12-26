@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>RoadTrippy</title>
-<meta name="claude:search" content="Suomen automatkojen sääkartta. Kirjoita matka omin sanoin, niin näet kullakin reitillä ajokelin, sateen, lumen, sumun ja tietyöt sekä parhaan lähtöajan. Suomeksi ja englanniksi.">
+<meta name="claude:search" content="Suomen automatkojen sääkartta. Valitse lähtöpaikka ja määränpää, niin näet kullakin reitillä ajokelin, sateen, lumen, sumun ja tietyöt sekä parhaan lähtöajan. Suomeksi ja englanniksi.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
@@ -13,9 +13,19 @@
 <h1 class="sr">RoadTrippy</h1>
 <main id="map" aria-label="Kartta reiteistä ja niiden säästä"></main>
 <section id="panel" aria-label="Matkasi">
-<form id="ask">
-  <input id="q" aria-label="Matkasi omin sanoin" maxlength="300" enterkeyhint="search" autocomplete="off" placeholder="Tampereelta Kajaaniin huomenna">
-  <button id="go" aria-label="Etsi paras ajankohta ja reitti"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button>
+<form id="ask" autocomplete="off">
+  <div id="ends">
+    <svg id="rail" viewBox="0 0 20 82" aria-hidden="true"><circle cx="10" cy="19" r="5"/><path d="M10 31v.01M10 39v.01M10 47v.01"/><path d="M10 73c-4-5.500-6-8-6-11a6 6 0 0 1 12 0c0 3-2 5.500-6 11z"/><circle class="hole" cx="10" cy="62" r="1.500"/></svg>
+    <input id="from" list="places" maxlength="100" enterkeyhint="next">
+    <input id="to" list="places" maxlength="100" enterkeyhint="search">
+    <button id="swap" type="button"><svg viewBox="0 0 24 24"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/></svg></button>
+  </div>
+  <div id="start">
+    <label id="whenbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></svg><select id="when"></select></label>
+    <button id="cancel" type="button"></button>
+    <button id="go"></button>
+  </div>
+  <datalist id="places"></datalist>
 </form>
 <p id="status" role="status"></p>
 <div id="result" hidden>
@@ -24,9 +34,15 @@
   <p id="live" class="sr" aria-live="polite"></p>
   <div id="time">
     <p id="key"></p>
-    <div id="bars"></div>
-    <input id="slider" type="range" step="1" aria-label="Lähtöaika">
-    <div id="days" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+    <div id="dial">
+      <button id="prev"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+      <div>
+        <div id="bars"></div>
+        <input id="slider" type="range" step="1" aria-label="Lähtöaika">
+        <div id="days" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      </div>
+      <button id="next"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
   </div>
   <button id="credit" aria-label="Lähteet ja lisätiedot">FMI, Fintraffic, GraphHopper, © OpenStreetMap</button>
 </div>

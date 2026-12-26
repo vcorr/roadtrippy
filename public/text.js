@@ -28,10 +28,10 @@ const SIDES = { western: 'läntinen reitti', eastern: 'itäinen reitti', souther
 const en = {
   locale: 'en-GB', other: 'Suomeksi', look: 'Appearance', looks: { auto: 'Automatic', light: 'Light', dark: 'Dark' }, levels: ['Good', 'Take care', 'Poor', 'Avoid'],
   word: (w) => w, route: (n) => n, number: (n) => n.toFixed(1),
-  map: 'Map of the routes and the weather on them', trip: 'Your trip', input: 'Your trip, in your own words', hint: 'Tampere to Kajaani, Sat or Sun', go: 'Find the best drive',
+  map: 'Map of the routes and the weather on them', trip: 'Your trip', from: 'From', to: 'Where to?', here: 'Your location', swap: 'Swap start and destination', when: 'Leaving', leaveNow: 'Leave now', find: 'Search', prev: 'Previous day', next: 'Next day', go: 'Find the best drive',
   picks: 'Day, with its best departure', slider: 'Departure time', key: 'Tall bar = worse drive', small: 'Sources and small print', info: 'Warnings and sources', close: 'Close',
-  hello: 'Type a trip in Finland. I’ll find the best hour and road.', tries: ['Tampere to Kajaani, Sat or Sun', 'Helsinki to Rovaniemi this weekend'],
-  checking: 'Checking every road…', again: 'Tap the arrow to check this trip again.', preview: 'This preview holds one saved trip.', silent: 'No answer from the server. Try again.',
+  hello: 'Finds the best hour and road for any drive in Finland.',
+  checking: 'Checking every road…', preview: 'This preview holds one saved trip.', silent: 'No answer from the server. Try again.',
   still: (a, b) => `Still showing ${a} to ${b}.`, none: 'No full forecast for those days yet.', bestDay: 'best day',
   closed: 'Road closed', dark: 'Dark',
   early: (day) => `Early forecast, check again ${day}`, spot: (w, t, p) => `${w} around ${t} near ${p}`, soFar: 'Looks good so far', calm: 'No trouble on the way',
@@ -49,9 +49,10 @@ const en = {
   colours: 'The map is dark where you will drive in the dark. Drops are rain, stars are snow and lines are fog: the more marks, the heavier. Yellow areas have an FMI warning. Everything is shown as it will be when you are nearest to it. Weather is only checked around your roads, so an empty edge of the map does not mean fair weather.', issued: (t) => `Forecast issued by FMI ${t}.`, fetched: (t) => `Forecast fetched ${t}.`, guide: 'A guide, not a guarantee.',
   sources: '<a href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a>. Road surfaces, road works and closures: <a href="https://www.digitraffic.fi/en/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Routes by <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Coastline and lakes from Natural Earth.',
   // from the server
-  empty: 'Tell me where you are going.', noKey: 'The server has no GRAPHHOPPER_API_KEY yet. See the README.', busy: 'The map service only allows a few searches a minute. Wait a minute and try again.', changing: 'FMI is changing forecasts just now. Try again in a minute.', down: 'A map or weather service did not answer. Try again in a moment.',
-  noEnds: 'Where from, and where to? For example: “Tampere to Kajaani, Saturday or Sunday”.', noTo: (a) => `Where are you going from ${a}? Add “to” and a place.`, noFrom: () => 'Where are you starting from? Add “from” and a place.',
-  tooFar: 'That is beyond the forecast. Try a day within the next nine.', unknown: (p) => `I could not find “${p}” in Finland, which is all I cover.`, noRoad: (a, b) => `I could not find a road from ${a} to ${b}.`,
+  noTo: 'Where are you going?', noFrom: 'Where are you starting from?', noHere: 'I could not get your location. Type where you start from.', abroad: 'You seem to be outside Finland, which is all I cover. Type where you start from.',
+  noKey: 'The server has no GRAPHHOPPER_API_KEY yet. See the README.', busy: 'The map service only allows a few searches a minute. Wait a minute and try again.', changing: 'FMI is changing forecasts just now. Try again in a minute.', down: 'A map or weather service did not answer. Try again in a moment.',
+ 
+  unknown: (p) => `I could not find “${p}” in Finland, which is all I cover.`, noRoad: (a, b) => `I could not find a road from ${a} to ${b}.`,
 };
 
 const fi = {
@@ -64,10 +65,10 @@ const fi = {
     return SIDES[/^(\w+) road$/.exec(n)?.[1]] ?? n.replace(/^road /, 'tie ');
   },
   number: (n) => n.toFixed(1).replace('.', ','),
-  map: 'Kartta reiteistä ja niiden säästä', trip: 'Matkasi', input: 'Matkasi omin sanoin', hint: 'Tampereelta Kajaaniin huomenna', go: 'Etsi paras ajankohta ja reitti',
+  map: 'Kartta reiteistä ja niiden säästä', trip: 'Matkasi', from: 'Mistä', to: 'Mihin?', here: 'Oma sijainti', swap: 'Vaihda lähtöpaikka ja määränpää', when: 'Lähtö', leaveNow: 'Lähde nyt', find: 'Etsi', prev: 'Edellinen päivä', next: 'Seuraava päivä', go: 'Etsi paras ajankohta ja reitti',
   picks: 'Päivä ja sen paras lähtöaika', slider: 'Lähtöaika', key: 'Korkea = huonompi keli', small: 'Lähteet ja lisätiedot', info: 'Varoitukset ja lähteet', close: 'Sulje',
-  hello: 'Kirjoita matkasi Suomessa. Etsin parhaan lähtöajan ja reitin.', tries: ['Tampereelta Kajaaniin huomenna', 'Helsingistä Rovaniemelle viikonloppuna'],
-  checking: 'Tarkistan kaikki reitit…', again: 'Tarkista matka uudelleen painamalla nuolta.', preview: 'Esikatselussa on yksi tallennettu matka.', silent: 'Palvelin ei vastannut. Yritä uudelleen.',
+  hello: 'Etsii parhaan lähtöajan ja reitin mille tahansa ajomatkalle Suomessa.',
+  checking: 'Tarkistan kaikki reitit…', preview: 'Esikatselussa on yksi tallennettu matka.', silent: 'Palvelin ei vastannut. Yritä uudelleen.',
   still: (a, b) => `Näkyvissä on yhä ${a}–${b}.`, none: 'Näille päiville ei ole vielä koko ennustetta.', bestDay: 'paras päivä',
   closed: 'Tie suljettu', dark: 'Pimeää',
   early: (day) => `Alustava ennuste, tarkista ${day}`, spot: (w, t, p) => `${w} noin klo ${t}, ${p}`, soFar: 'Näyttää toistaiseksi hyvältä', calm: 'Matkalla ei ole ongelmia',
@@ -84,9 +85,9 @@ const fi = {
   absent: (x) => `Juuri nyt ei saatavilla: ${x}.`, missing: { warnings: 'Ilmatieteen laitoksen varoitukset', field: 'kartan säätaso', works: 'Fintrafficin tietyöt', roads: 'Fintrafficin tienpintaennuste', second: 'Ilmatieteen laitoksen näkyvyysennuste' },
   colours: 'Kartta on tumma siellä, missä ajat pimeässä. Pisarat ovat sadetta, tähdet lunta ja viivat sumua: mitä enemmän merkkejä, sitä sakeampaa. Keltaisilla alueilla on Ilmatieteen laitoksen varoitus. Kaikki näkyy sellaisena kuin se on, kun olet lähimpänä paikkaa. Sää on haettu vain reittien ympäriltä, joten tyhjä kartan reuna ei tarkoita poutaa.', issued: (t) => `Ilmatieteen laitoksen ennuste, julkaistu ${t}.`, fetched: (t) => `Ennuste haettu ${t}.`, guide: 'Arvio, ei tae.',
   sources: '<a href="https://www.ilmatieteenlaitos.fi/avoin-data">Ilmatieteen laitos</a>. Tienpinnat, tietyöt ja suljetut tiet: <a href="https://www.digitraffic.fi/">Fintraffic / digitraffic.fi</a>, CC BY 4.0. Reitit: <a href="https://www.graphhopper.com/">GraphHopper</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMapin tekijät</a>. Rantaviiva ja järvet: Natural Earth.',
-  empty: 'Kerro, minne olet menossa.', noKey: 'Palvelimelta puuttuu GRAPHHOPPER_API_KEY. Katso README.', busy: 'Karttapalvelu sallii vain muutaman haun minuutissa. Odota hetki ja yritä uudelleen.', changing: 'Ilmatieteen laitos vaihtaa juuri ennustetta. Yritä uudelleen minuutin päästä.', down: 'Kartta- tai sääpalvelu ei vastannut. Yritä hetken päästä uudelleen.',
-  noEnds: 'Mistä mihin? Esimerkiksi: ”Tampereelta Kajaaniin lauantaina tai sunnuntaina”.', noTo: (a) => `Mihin olet menossa? Lähtöpaikka on ${a}. Lisää määränpää, esimerkiksi ”Kajaaniin”.`, noFrom: () => 'Mistä lähdet? Lisää lähtöpaikka, esimerkiksi ”Tampereelta”.',
-  tooFar: 'Ennuste ei yllä noin pitkälle. Valitse päivä seuraavien yhdeksän joukosta.', unknown: (p) => `En löytänyt paikkaa ”${p}” Suomesta. Muita maita en tunne.`, noRoad: (a, b) => `En löytänyt reittiä ${a}–${b}.`,
+  noTo: 'Mihin olet menossa?', noFrom: 'Mistä lähdet?', noHere: 'En saanut sijaintiasi. Kirjoita lähtöpaikka.', abroad: 'Näytät olevan Suomen ulkopuolella, enkä tunne muita maita. Kirjoita lähtöpaikka.', noKey: 'Palvelimelta puuttuu GRAPHHOPPER_API_KEY. Katso README.', busy: 'Karttapalvelu sallii vain muutaman haun minuutissa. Odota hetki ja yritä uudelleen.', changing: 'Ilmatieteen laitos vaihtaa juuri ennustetta. Yritä uudelleen minuutin päästä.', down: 'Kartta- tai sääpalvelu ei vastannut. Yritä hetken päästä uudelleen.',
+ 
+  unknown: (p) => `En löytänyt paikkaa ”${p}” Suomesta. Muita maita en tunne.`, noRoad: (a, b) => `En löytänyt reittiä ${a}–${b}.`,
 };
 
 export const TEXT = { fi, en };

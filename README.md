@@ -1,8 +1,6 @@
 # RoadTrippy
 
-When should we leave, and which way should we go? Type the trip in plain words, in English or Finnish:
-
-> I want to drive to Kajaani from Tampere in the next 3 days. When should I go and which route?
+When should we leave, and which way should we go? Pick a start (or leave it empty for where you are), a destination and a day; leaving now is the default. One search brings every day the forecast reaches, so changing the day or hour afterwards is instant.
 
 The answer is a map. Each road is coloured by how it would drive, from green (good) through yellow and orange to red (avoid), on a map that is dark where you would drive in the dark, with small signs for rain, snow and fog, and FMI's warning areas in yellow.
 
@@ -51,7 +49,7 @@ An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3, each
 ## Limits
 
 - Flood warnings are not included: FMI's app shows them, but they are not in the CAP feed used here.
-- Trip sentences are read by rules, not by an AI model. Inflected Finnish names work for the places in `lib/places.js`; others work in basic form ("from X to Y").
+- Inflected Finnish names ("Tampereelta") are understood for the towns in `public/places.js`; any other place or address in Finland works in its basic form.
 - Driving times assume no stops and ignore the weather. The weather is read at those times too, so rests shift it a little.
 - Up close the bundled coastline and lakes are coarse.
 - The day-ahead ranking does not know about ploughing, salting or traffic.

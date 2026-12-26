@@ -202,7 +202,9 @@ export function bestRoad(drives) {
 export function recommend(plan) {
   const all = [];
   for (const day of plan.trip.days) {
-    for (let h = plan.trip.hours[0]; h <= plan.trip.hours[1]; h++) {
+    // In the evening, whatever is left of today.
+    const last = day + plan.trip.hours[1] * HOUR < plan.now ? 23 : plan.trip.hours[1];
+    for (let h = plan.trip.hours[0]; h <= last; h++) {
       const depart = day + h * HOUR;
       if (depart < plan.now) continue;
       const d = bestRoad(plan.routes.map((_, r) => drive(plan, r, depart)));

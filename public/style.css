@@ -165,3 +165,21 @@ dialog{padding-bottom:0}#foot{position:sticky;bottom:0;margin:0 -22px;padding:6p
 .dusk .wx path{--k:#b5d0ff}.dusk .wx .halo{stroke:#0b1526}
 #credit{background:color-mix(in srgb,var(--bg) 80%,transparent);border-radius:6px 6px 0 0;padding:0 5px}
 svg .warn.tint{stroke:none}svg .warn.edge{fill:none;stroke:light-dark(#b89c00,#a88f00)}svg .warn.edge.orange{stroke:#c96500}svg .warn.edge.red{stroke:#c01020}
+
+/* The trip: where from, where to, and when. */
+#ask{display:block;background:none}
+#ends{display:grid;grid-template-columns:20px 1fr 36px;gap:6px 8px;align-items:center}
+#rail{grid-row:1/3;width:20px;height:82px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#rail .hole{fill:var(--ink);stroke:none}
+#from,#to{grid-column:2;width:100%;height:38px;border:1px solid var(--soft);border-radius:9px;background:var(--bg);padding:0 11px;font-size:16px;text-overflow:ellipsis}#from::placeholder,#to::placeholder{color:var(--soft);opacity:1}
+#from:focus-visible,#to:focus-visible{outline-offset:-2px;outline-width:2px}
+#swap{grid-column:3;grid-row:1/3;width:36px;height:44px;border:0;border-radius:9px;background:none;display:grid;place-items:center}
+#swap svg,#whenbox svg,#prev svg,#next svg{width:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#start{display:flex;align-items:center;gap:8px;margin:8px 0 0 28px}
+#whenbox{display:flex;align-items:center;height:36px;border-radius:9px;background:light-dark(#eef1f4,#1d2c3c);padding-left:9px;margin-right:auto}#when{height:36px;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:0 6px}#when option{background:var(--bg)}
+#go{width:auto;height:36px;padding:0 18px;border-radius:9px;font-size:14px;font-weight:700}
+#cancel{display:none;height:36px;border:0;background:none;padding:0 8px;font-size:14px;font-weight:600}.asking #cancel{display:block}
+/* A day back or on, at either end of the slider. */
+#dial{display:grid;grid-template-columns:26px 1fr 26px;align-items:end;margin:0 -6px}
+#prev,#next{position:relative;height:38px;margin-bottom:9px;border:0;padding:0;background:none;display:grid;place-items:center}#prev::after,#next::after{content:"";position:absolute;inset:-22px 0 -9px}#prev:disabled,#next:disabled{opacity:.25;cursor:default}
+/* All the days there are, four to a phone, the rest a swipe away. */
+@media(max-width:759px){#picks.many{overflow-x:auto;padding-top:8px;margin-top:-4px}.many .pick{flex:0 0 calc((100% - 12px)/4)}}

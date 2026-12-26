@@ -66,9 +66,10 @@ function show(p) {
   $('status').textContent = picks.length ? '' : 'No full forecast for those days yet.';
   $('picks').innerHTML = p.trip.days.filter((t) => t + 23.5 * HOUR >= p.now).map((t) => {
     const x = picks.find((q) => dayKey(q.depart) === dayKey(t));
-    return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}"><span>${dayName(t, 'short')}${x ? ` ${clock(x.depart)}${x === picks[0] && picks.length > 1 ? ' <b aria-label="best day">★</b>' : ''}` : ''}<small>${x ? amount(x) : 'No forecast'}</small></span></button>`;
+    return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}"><span>${dayName(t, 'short')}${x ? ` <i>${clock(x.depart)}</i>${x === picks[0] && picks.length > 1 ? ' <b aria-label="best day">★</b>' : ''}` : ''}<small>${x ? amount(x) : 'No forecast'}</small></span></button>`;
   }).join('');
   $('picks').hidden = $('picks').children.length < 2;
+  $('picks').classList.toggle('many', $('picks').children.length > 3);
   tags = p.routes.map((r, i) => labelSpot(p, r, i));
   about();
   $('picks').querySelector(`[data-day="${dayKey(now.depart)}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });

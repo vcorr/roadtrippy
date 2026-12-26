@@ -17,6 +17,12 @@ const cases = [
   ['Helsingistä Ouluun huomenna', 'Helsinki', 'Oulu', '25'],
   ['Turusta Lahteen ylihuomenna', 'Turku', 'Lahti', '26'],
   ['Rovaniemeltä Poriin seuraavan 2 päivän aikana', 'Rovaniemi', 'Pori', '24 25 26'],
+  ['Tampere to Rovaniemi any day next week', undefined, 'Rovaniemi', '28 29 30 31 1 2'],
+  ['Tampereelta Rovaniemelle ensi viikolla', 'Tampere', 'Rovaniemi', '28 29 30 31 1 2'],
+  ['Tampere to Rovaniemi next week on Tuesday', undefined, 'Rovaniemi', '29'],
+  ['Tampere to Rovaniemi in the next week', undefined, 'Rovaniemi', '24 25 26 27 28 29 30 31'],
+  ['Tampere to Rovaniemi this week', undefined, 'Rovaniemi', '24 25 26 27'],
+  ['Tampere to Rovaniemi next weekend', undefined, 'Rovaniemi', '26 27'],
   ['Lahdesta Jyväskylään', 'Lahti', 'Jyväskylä', '24 25 26 27'],
 ];
 for (const [s, from, to, days] of cases) test(s, () => assert.deepEqual(run(s), [from ?? 'Tampere', to, days]));

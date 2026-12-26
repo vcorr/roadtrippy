@@ -51,7 +51,7 @@ function iconFor(s) {
 // The map: drawn from our own coastline and lakes, so it needs no tile service.
 const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 3, maxZoom: 11, zoomSnap: 0.25, maxBounds: [[-60, -90], [85, 140]] }).setView([64.5, 26], 5);
 L.control.zoom({ position: 'topright' }).addTo(map);
-for (const [name, z] of [['warn', 340], ['wx', 350], ['others', 410], ['chosen', 420], ['tap', 430], ['leads', 440]]) map.createPane(name).style.zIndex = z;
+for (const [name, z] of [['wx', 340], ['warn', 350], ['others', 410], ['chosen', 420], ['tap', 430], ['leads', 440]]) map.createPane(name).style.zIndex = z;
 for (const p of ['wx', 'leads']) map.getPane(p).style.pointerEvents = 'none';
 fetch('base.json').then((r) => r.json()).then((b) => {
   const add = (rings, className) => L.polygon(rings, { className, fillOpacity: 1, interactive: false, smoothFactor: 0.6, pane: 'tilePane', renderer: base }).addTo(map);
@@ -234,8 +234,7 @@ function render() {
       if (out.at(-1)?.v === of(s)) out.at(-1).line.push(...piece); else out.push({ v: of(s), line: piece });
       return out;
     }, []);
-    if (mine) for (const q of runs((s) => Boolean(s.dark))) L.polyline(q.line, { className: `casing ${q.v ? 'dark' : 'lit'}`, weight: 11, pane, interactive: false }).addTo(lines);
-    else L.polyline(whole, { className: 'casing', weight: 6, pane, interactive: false }).addTo(lines);
+    L.polyline(whole, { className: `casing${mine ? ' lit' : ''}`, weight: mine ? 11 : 6, pane, interactive: false }).addTo(lines);
     for (const q of runs((s) => s.level)) L.polyline(q.line, { className: `road ${cls(q.v)}${mine ? '' : ' other'}`, weight: mine ? 5.5 : 3.5, pane, interactive: false }).addTo(lines);
     // Not by colour alone: poor stretches are dashed, stretches to avoid carry a solid line.
     if (mine) for (const q of runs((s) => s.level)) if (q.v >= 2) L.polyline(q.line, { className: 'mark', weight: 1.8, dashArray: q.v === 2 ? '1 7' : null, pane, interactive: false }).addTo(lines);
@@ -397,63 +396,77 @@ function markers(all) {
     pin(s, b);
   }
   if (!coned) cones();
+  // The weather itself, in the space that is left: evenly spread, never on a road or a label.
+  const air = weather(); const gap = 46;
+  for (let row = 0, y = 40; y < floor; y += gap * 0.8, row++) {
+    for (let x = row % 2 ? gap : gap / 2; x < size.x - 16; x += gap) {
+      const q = { x, y };
+      const g = place(q);
+      let near = null; let far = (plan.field?.step ?? 0) * 0.85;
+      for (const p of air) { const m = Math.hypot(p.lat - g.lat, (p.lon - g.lon) / 2.1); if (m < far) { far = m; near = p; } }
+      if (!near?.kind || !clear(q, 30, 18) || hides(q, 26, 14)) continue;
+      put(g, `<span class="wxs">${fallen(near.kind, near.much)}</span>`, { interactive: false, zIndexOffset: -500 });
+    }
+  }
 }
 
-/** Told apart from each other and from the road colours, by colour-blind eyes too. */
-const SKY = { rain: [63, 116, 224], snow: [166, 58, 184], fog: [123, 127, 130] };
-
-/** Rain, snow and fog, each spot shown as it will be when the car is nearest to it. */
+const night = matchMedia('(prefers-color-scheme: dark)');
+night.addEventListener('change', () => { if (plan) paintSky(); });
+const DUSK = { s: 57, n: 72, w: 12, e: 39, W: 48, H: 72 };
+/** Where each patch of map lies, and how many hours into the drive the car is nearest to it. Kept, as it only changes with the road. */
+let passing = {};
+function passingHours(r) {
+  if (passing.plan !== plan) passing = { plan };
+  if (passing[r]) return passing[r];
+  const route = plan.routes[r].points.filter((_, i, a) => i % 4 === 0 || i === a.length - 1);
+  const merc = (y) => Math.log(Math.tan(Math.PI / 4 + (y * Math.PI) / 360));
+  const [top, bottom] = [merc(DUSK.n), merc(DUSK.s)];
+  return passing[r] = Array.from({ length: DUSK.W * DUSK.H }, (_, o) => {
+    const lat = (Math.atan(Math.exp(top + ((bottom - top) * (Math.floor(o / DUSK.W) + 0.5)) / DUSK.H)) * 360) / Math.PI - 90;
+    const lon = DUSK.w + ((DUSK.e - DUSK.w) * ((o % DUSK.W) + 0.5)) / DUSK.W;
+    let [sum, h] = [0, 0];
+    for (const p of route) { const k = 1 / ((p.lat - lat) ** 2 + ((p.lon - lon) * 0.45) ** 2 + 0.02) ** 2; sum += k; h += k * p.h; }
+    return { lat, lon, h: h / sum };
+  });
+}
+/** Day and night as the shade of the map, each spot as light or dark as it will be when the car is nearest to it. */
 function paintSky() {
-  const f = plan.field;
   if (sky) { sky.remove(); sky = null; }
-  const dark = d.dark >= 0.1 ? `<span class="ring">${T.driven}</span>` : '';
-  $('skykey').innerHTML = dark;
-  if (!f?.points.length) return;
-  const route = plan.routes[now.r].points;
-  const pts = f.points.map((g) => {
+  const c = document.createElement('canvas'); c.width = DUSK.W; c.height = DUSK.H;
+  const x = c.getContext('2d'); const img = x.createImageData(DUSK.W, DUSK.H);
+  passingHours(now.r).forEach(({ lat, lon, h }, i) => {
+    const gone = Math.max(0, Math.min(1, -sunHeight(now.depart + h * HOUR, lat, lon) / 6));
+    // By day a dark page is lifted, by night a light one is dimmed.
+    const [rgb, a] = night.matches ? (gone < 0.5 ? [[150, 175, 205], 0.3 * (1 - 2 * gone)] : [[0, 2, 8], 0.55 * (2 * gone - 1)]) : [[22, 34, 66], 0.46 * gone];
+    img.data.set([...rgb, 255 * a], i * 4);
+  });
+  x.putImageData(img, 0, 0);
+  sky = L.imageOverlay(c.toDataURL(), [[DUSK.s, DUSK.w], [DUSK.n, DUSK.e]], { pane: 'wx', interactive: false }).addTo(map);
+}
+
+/** What falls on each forecast spot when the car is nearest to it: { lat, lon, kind, much: 1 to 3 }. */
+function weather() {
+  const f = plan.field; const route = plan.routes[now.r].points;
+  return (f?.points ?? []).map((g) => {
     let best = Infinity; let h = 0;
     for (const p of route) { const q = (p.lat - g.lat) ** 2 + ((p.lon - g.lon) * 0.45) ** 2; if (q < best) { best = q; h = p.h; } }
     const w = g.w[Math.round((now.depart + h * HOUR - plan.start) / HOUR)];
     if (!w || w[1] == null) return null;
-    const kind = kindOf(w[1]);
-    const wet = ['rain', 'thunder', 'sleet', 'snow'].includes(kind) ? Math.min(1, 0.35 + Math.sqrt(w[0] ?? 0) * 0.5) : 0;
-    return { ...g, rain: kind === 'rain' || kind === 'thunder' ? wet : kind === 'sleet' ? wet / 2 : 0, snow: kind === 'snow' ? wet : kind === 'sleet' ? wet / 2 : 0, fog: Math.min(1, (w[2] ?? 0) / 2) };
+    const kind = kindOf(w[1]); const mm = w[0] ?? 0;
+    if (['rain', 'thunder', 'sleet', 'snow'].includes(kind)) return { ...g, kind, much: mm >= 1.5 ? 3 : mm >= 0.5 ? 2 : 1 };
+    return { ...g, kind: (w[2] ?? 0) >= 1 ? 'fog' : null, much: (w[2] ?? 0) >= 2 ? 2 : 1 };
   }).filter(Boolean);
-  const has = (k) => pts.some((p) => p[k] > 0.2);
-  $('skykey').innerHTML = Object.keys(SKY).filter(has).map((k) => `<span style="--c:rgb(${SKY[k]})">${T[k]}</span>`).join('') + dark;
-  if (!pts.length) return;
-  const la = f.points.map((p) => p.lat); const lo = f.points.map((p) => p.lon);
-  const pad = f.step;
-  const [s, n, w, e] = [Math.min(...la) - pad, Math.max(...la) + pad, Math.min(...lo) - pad * 2.1, Math.max(...lo) + pad * 2.1];
-  const merc = (y) => Math.log(Math.tan(Math.PI / 4 + (y * Math.PI) / 360));
-  const W = 56; const H = 72;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d'); const img = x.createImageData(W, H);
-  const [top, bottom] = [merc(n), merc(s)];
-  const reach = (f.step * 1.5) ** 2;
-  for (let j = 0; j < H; j++) {
-    const lat = (Math.atan(Math.exp(top + ((bottom - top) * (j + 0.5)) / H)) * 360) / Math.PI - 90;
-    for (let i = 0; i < W; i++) {
-      const lon = w + ((e - w) * (i + 0.5)) / W;
-      let [sum, rain, snow, fog] = [0, 0, 0, 0];
-      for (const p of pts) {
-        const q = (p.lat - lat) ** 2 + ((p.lon - lon) / 2.1) ** 2;
-        if (q > reach) continue;
-        const k = (1 - q / reach) ** 2; sum += k; rain += k * p.rain; snow += k * p.snow; fog += k * p.fog;
-      }
-      if (!sum) continue;
-      const rim = Math.min(i + 0.5, W - i - 0.5, (j + 0.5) * (W / H), (H - j - 0.5) * (W / H)) / (W * 0.16);
-      const edge = Math.min(1, sum / 0.7) * Math.min(1, rim) ** 1.5;
-      [rain, snow, fog] = [rain / sum, snow / sum, fog / sum];
-      const a = Math.max(rain, snow, fog); const t = rain + snow + fog || 1;
-      const o = (j * W + i) * 4;
-      // rain blue, snow violet, fog grey
-      for (const k of [0, 1, 2]) img.data[o + k] = (SKY.rain[k] * rain + SKY.snow[k] * snow + SKY.fog[k] * fog) / t;
-      img.data[o + 3] = 185 * a * edge;
-    }
-  }
-  x.putImageData(img, 0, 0);
-  sky = L.imageOverlay(c.toDataURL(), [[s, w], [n, e]], { pane: 'wx', interactive: false }).addTo(map);
+}
+const DROP = 'M0-5C2.200-2 3.300-.5 3.300 1.200A3.300 3.300 0 0 1-3.300 1.200C-3.300-.5-2.200-2 0-5Z';
+const FLAKE = 'M0-5V5M-4.300-2.500 4.300 2.500M4.300-2.500-4.300 2.500';
+const BOLT = 'M1.500-5.500-2.500.5H2.500L-1.500 5.500';
+/** One mark for light, two for steady, three for heavy. */
+function fallen(kind, much) {
+  if (kind === 'fog') return `<svg class="wx fog" viewBox="-12 -8 24 16">${['', 'halo'].reverse().map((k) => `<path class="line ${k}" d="M-8-4H5M-5 0H8${much > 1 ? 'M-8 4H5' : ''}"/>`).join('')}</svg>`;
+  const at = [[0], [-5, 5], [-9, 0, 9]][much - 1];
+  const one = (i) => (kind === 'snow' || (kind === 'sleet' && i % 2) ? ['line', FLAKE] : kind === 'thunder' && i === 0 ? ['line', BOLT] : ['drop', DROP]);
+  const all = kind === 'sleet' && much === 1 ? [-5, 5] : at;
+  return `<svg class="wx" viewBox="-15 -8 30 16">${['halo', ''].map((k) => all.map((dx, i) => { const [c, p] = one(i); return `<path class="${c} ${k}" transform="translate(${dx} ${i % 2 ? 1.5 : -1})" d="${p}"/>`; }).join('')).join('')}</svg>`;
 }
 
 /** To a day's best hour and road. */

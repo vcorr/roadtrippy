@@ -1,5 +1,5 @@
 /* One colour, one meaning. Green, yellow, orange and red are only ever how a road drives, or a warning of that rank;
-   the sky has its own three in app.js; everything that is merely a control or a place is ink. */
+   the weather is drawn in signs, night in shade; everything that is merely a control or a place is ink. */
 :root{color-scheme:light dark;--day:light-dark(#f3f4f5,#47505a);--night:light-dark(#b7babf,#07090c);--bg:light-dark(#fff,#101b28);--ink:light-dark(#101820,#eef3f8);--soft:light-dark(#53606d,#a5b3c1);--line:light-dark(#d5dbe1,#33445a);--sea:light-dark(#b9d3e6,#0a1420);--land:light-dark(#e6e7e1,#152230);--home:light-dark(#f7f6f1,#1f2f40);--shore:light-dark(#8fb0c8,#36516b);--l0:light-dark(#1f9d55,#58d0a4);--l1:light-dark(#e2a400,#fadb5a);--l2:light-dark(#e0610f,#f47a2a);--l3:light-dark(#b3122a,#e0245a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -45,8 +45,8 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .road-is{color:var(--ink)!important;font-weight:600}.bit{display:inline-flex;align-items:center;gap:4px;color:var(--soft);font-size:15px}.what{flex-basis:100%;display:flex;gap:2px 14px;flex-wrap:wrap}
 #time{position:relative}
 #key{display:flex;gap:10px;align-items:center;margin:0 0 6px;font-size:13px;color:var(--soft);white-space:nowrap}#key b{margin-right:auto;font-weight:600;color:var(--ink)}
-#key span,#skykey span{display:inline-flex;align-items:center;gap:4px}#key span::before,#skykey span::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
-#skykey{position:absolute;z-index:1;top:76px;left:12px;right:12px;width:fit-content;margin:auto;display:flex;gap:12px;background:var(--bg);border-radius:14px;padding:3px 12px;font-size:13px;box-shadow:0 1px 4px #0003;pointer-events:none}#skykey:empty{display:none}
+#key span{display:inline-flex;align-items:center;gap:4px}#key span::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+
 .switch{min-height:40px;margin:4px 0 2px;padding:0 14px;font-size:15px;border:0;border-radius:22px;background:var(--ink);color:var(--bg)!important;font-weight:700}
 @media(max-width:379px){#key{gap:7px;font-size:12px}}
 @media(max-height:700px){#credit span{display:none}#panel{padding-top:8px}#credit{margin-top:-6px}}
@@ -66,7 +66,7 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 #ask{top:8px;padding:3px;max-width:460px;border-radius:10px}#q{height:36px;font-size:16px;padding:0 10px;border-radius:7px}
 #go{width:40px;height:36px;border-radius:7px}#go svg{width:20px}
 #status{top:56px;font-size:14px;padding:6px 12px}
-#skykey{top:56px;font-size:12px;gap:10px;padding:1px 10px}#key span::before,#skykey span::before{width:8px;height:8px}
+#key span::before{width:8px;height:8px}
 #panel{max-width:560px;padding:8px 14px 2px;border-radius:14px 14px 0 0}
 #picks{gap:6px;margin:0 -14px;padding:4px 14px}
 .pick{position:relative;height:30px;padding:0 10px;font-size:13px;gap:5px;border-width:1.5px}.pick::before,.lvl::before{width:9px;height:9px}
@@ -85,8 +85,8 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 @media(max-height:700px){#panel{padding-top:4px}#credit{margin-top:-4px}}
 #bars{--tall:32px;height:calc(var(--tall) + 14px)}#bars i{position:relative;height:calc(var(--h) * var(--tall))}#bars u{flex:.5}
 #bars .star::before{content:"★";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:14px/1 system-ui;color:var(--ink)}
-.casing.lit{stroke:#fff}.casing.dark{stroke:#0b1526}
-#skykey .ring::before{width:12px;height:12px;background:#fff;border:3px solid #0b1526;outline:1px solid var(--soft)}
+.casing.lit{stroke:#fff}
+
 @media(max-height:700px){#bars{--tall:26px}}
 .cone{position:relative;display:grid;place-items:center;width:22px;height:22px;transform:translate(-50%,-50%);border:1.5px solid #101820;border-radius:50%;padding:0;background:#fff;color:#101820;cursor:pointer}.cone svg.i{width:15px;height:15px;stroke-width:2.2}
 .cone::after{content:"";position:absolute;inset:-9px}.cone.shut{background:#c4122c;color:#fff;width:30px;height:30px}.cone.shut svg.i{width:20px;height:20px}.bit.shut{color:var(--l3);font-weight:700}
@@ -114,7 +114,7 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 @media(max-width:759px){.leaflet-control-zoom{display:none}}
 
 /* The map keeps the screen to itself; everything else, search included, lives in the panel. */
-#skykey{top:8px}
+
 #panel{padding:8px 12px 4px}
 #ask{position:static;max-width:none;margin:0;padding:0;box-shadow:none;border-radius:9px;background:light-dark(#eef1f4,#1d2c3c)}
 #q{height:36px}#go{height:36px}
@@ -153,3 +153,7 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 .foot{fill:var(--bg);fill-opacity:1;stroke:var(--ink);stroke-width:1.5}
 #foot{display:flex;justify-content:space-between;align-items:center;gap:12px}#lang{border:0;background:none;padding:8px 0;min-height:40px;color:var(--ink);text-decoration:underline;font-size:14px}
 #infotext{outline:0}
+/* The weather: drops, flakes and fog in one ink, told apart by shape. */
+.wxs{display:block;transform:translate(-50%,-50%);width:26px;pointer-events:none}.wx{display:block;width:26px;height:14px;overflow:visible}
+.wx path{--k:light-dark(#1d4fa8,#b5d0ff);fill:none;stroke:var(--k);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.wx .drop{fill:var(--k);stroke:none}
+.wx .halo{stroke:var(--bg);stroke-width:4;stroke-opacity:.75}.wx .drop.halo{stroke:var(--bg);stroke-width:2.6;fill:none}

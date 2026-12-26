@@ -1,5 +1,5 @@
 /* global L */
-import { HOUR, TZ, bestRoad, clock, dayKey, dayName as nameDay, drive, kindOf, recommend, same, sunHeight, whyBetter } from './core.js';
+import { HOUR, TZ, bestRoad, clock, dayKey, dayName as nameDay, drive, kindOf, hourly, recommend, suggest, same, sunHeight, whyBetter } from './core.js';
 import { PLACES } from './places.js';
 import { TEXT } from './text.js';
 
@@ -66,7 +66,7 @@ const base = L.svg({ pane: 'tilePane', padding: 0.5 });
 const lines = L.layerGroup().addTo(map);
 const areas = L.layerGroup().addTo(map);
 const pins = L.layerGroup().addTo(map);
-let sky; let plan; let picks = []; let now; let ticks = []; let tags = [];
+let sky; let plan; let picks = []; let hours = []; let now; let ticks = []; let tags = [];
 
 /** A card for each day the forecast reaches, and a star on the best of the first few on show. */
 function tabs() {
@@ -75,19 +75,26 @@ function tabs() {
   const near = days.slice(first, first + 4).map(dayKey);
   const star = near.length > 1 && picks.find((x) => near.includes(dayKey(x.depart)));
   $('picks').innerHTML = days.map((t) => {
+    // The whole day in a line, hour by hour; and the further off, the fainter, as the forecast is.
+    const row = hours[plan.trip.days.indexOf(t)];
+    const line = row.map((h, k) => `${h ? `var(--l${h.verdict})` : 'var(--line)'} ${(k / 0.24).toFixed(1)}% ${((k + 1) / 0.24).toFixed(1)}%`).join();
+    const beyond = (t + 12 * HOUR - plan.now) / HOUR - DETAILED;
+    const faint = beyond > 0 ? Math.max(0.6, 0.84 - beyond / 24 * 0.04).toFixed(2) : 1;
     const x = picks.find((q) => dayKey(q.depart) === dayKey(t));
-    return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}"><span>${dayName(t, 'short')}${x ? ` <i>${clock(x.depart)}</i>${x === star ? ` <b aria-label="${T.bestDay}">★</b>` : ''}` : ''}<small>${x ? amount(x) : T.word('No forecast')}</small></span></button>`;
+    return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}" style="--sure:${faint}"><span>${dayName(t, 'short')}${x ? ` <i class="${cls(x.verdict)}">${clock(x.depart)}</i>${x === star ? ` <b aria-label="${T.bestDay}">★</b>` : ''}` : ''}<small>${x ? amount(x) : T.word('No forecast')}${beyond > 0 ? `<span class="sr">, ${T.tentative}</span>` : ''}</small></span><u style="background:linear-gradient(90deg,${line})"></u></button>`;
   }).join('');
   $('picks').hidden = days.length < 2;
   $('picks').classList.toggle('many', days.length > 3);
 }
 
+const DETAILED = 60; // hours FMI's detailed model reaches; beyond it, and soon beyond the warnings, less is known
 let anchor; // the day asked for: the cards start from the one before it
 /** The soonest departure there still is. */
 const soonest = () => Math.ceil(plan.now / HALF) * HALF;
 function show(p) {
   plan = p;
-  picks = recommend(p);
+  hours = hourly(p);
+  picks = recommend(p, hours);
   $('result').hidden = false;
   search(false);
   $('status').textContent = picks.length ? '' : T.none;
@@ -103,7 +110,7 @@ function leave(day) {
   now = { r: 0, depart: soonest(), auto: true };
   anchor = day || dayKey(now.depart);
   tabs();
-  if (day) goto(day); else { setDay(anchor); bars(); render(); }
+  if (day) goto(day); else { setDay(anchor); bars(); render(); settle(); }
   reveal(anchor);
 }
 /** Bring a day's card into view, with the day before it alongside. */
@@ -119,7 +126,7 @@ function step(n) {
   if (!plan.trip.days[i]) return;
   setDay(dayKey(plan.trip.days[i]));
   now.depart = Math.max(ticks[at], soonest());
-  map.closePopup(); bars(); render();
+  map.closePopup(); bars(); render(); settle();
   reveal(dayKey(now.depart), 'smooth');
 }
 
@@ -140,7 +147,11 @@ function labelSpot(p, r, i) {
 
 let moved = false; let fitting = false; // whether the user has panned or zoomed: then the view is theirs
 map.on('dragstart zoomstart', () => { if (!fitting) moved = true; });
+/** Once a day is chosen, make sure its longer or shorter summary has not covered the road or left a gap. */
+let fitted = 0;
+function settle() { if (!moved && Math.abs($('panel').offsetHeight - fitted) > 6) { fit(); render(); } }
 function fit() {
+  fitted = $('panel').offsetHeight;
   const all = plan.routes.flatMap((r) => r.points.map((x) => [x.lat, x.lon]));
   fitting = true;
   map.fitBounds(all, { paddingTopLeft: [40, 52], paddingBottomRight: [46, $('panel').offsetHeight + 22], animate: false });
@@ -150,18 +161,14 @@ function fit() {
 function bars() {
   const start = plan.routes[0].points[0];
   $('bars').className = '';
-  const [from, to] = plan.trip.hours;
   const list = ticks.filter((_, i) => i % 2 === 0).map((t, h) => {
     const d = (now.auto && bestRoad(plan.routes.map((_, i) => drive(plan, i, t)))) || drive(plan, now.r, t);
-    return { t, h, d, ok: d.covered >= 0.95 && t >= plan.now, asked: h >= from && h <= to };
+    return { t, h, d, ok: d.covered >= 0.95 && t >= plan.now };
   });
-  // Height is the ranking score. Hours as good as the day's best share its height, so the star is always among the shortest.
-  const low = Math.min(...list.filter((x) => x.ok && x.asked).map((x) => x.d.score));
-  const quick = Math.min(...plan.routes.map((r) => r.hours));
-  $('bars').innerHTML = list.map(({ t, h, d, ok, asked }) => {
-    const score = asked && d.score - low < same(d) ? low : d.score;
+  // One height for each verdict, so that taller always means worse; the star names the hour to pick.
+  $('bars').innerHTML = list.map(({ t, h, d, ok }) => {
     const star = picks.some((p) => p.depart === t && (now.auto || p.r === now.r));
-    return `<i class="${ok ? cls(d.verdict) : 'lx'}${star ? ' star' : ''}${asked ? '' : ' off'}" style="left:${(200 * h / 47).toFixed(2)}%;--h:${ok ? Math.min(1, 0.08 + 0.92 * Math.sqrt(score / quick / 5)).toFixed(3) : 0.04}"></i>`;
+    return `<i class="${ok ? cls(d.verdict) : 'lx'}${star ? ' star' : ''}" style="left:${(200 * h / 47).toFixed(2)}%;--h:${ok ? [0.3, 0.52, 0.76, 1][d.verdict] : 0.04}"></i>`;
   }).join('');
   // Daylight behind the bars: light by day, dark by night, blended through twilight.
   const shade = (t) => Math.round(100 * Math.max(0, Math.min(1, -sunHeight(t, start.lat, start.lon) / 6)));
@@ -180,16 +187,11 @@ function worstSpot(x) {
   return { ...mid, word: / warning area$/.test(best.word) ? warnName(plan.warnings[mid.warnings[0]]) : best.word };
 }
 
-/** An hour of the same day with a better verdict, not picked because it means driving through the night. */
-function passedOver(x) {
-  const [from, to] = plan.trip.hours;
-  return ticks.filter((t, i) => i % 2 === 0 && i / 2 >= from && i / 2 <= to && t >= plan.now)
-    .map((t) => bestRoad(plan.routes.map((_, i) => drive(plan, i, t))))
-    .filter((y) => y && y.verdict < x.verdict && y.night > x.night).sort((a, b) => a.score - b.score)[0];
-}
-
 let worstPin = null; // the marker the one-line summary points at
 let open = false; // whether all the details are showing
+let tip = null; // the better departure on offer
+/** The warnings a drive runs into, by number. */
+const metBy = (x) => [...new Set(x.stops.flatMap((s) => s.warnings ?? []))];
 let d; let queued = false; let telling;
 function update() {
   if (queued) return;
@@ -218,7 +220,7 @@ function render() {
   for (const s of d.stops) for (const n of new Set((s.warnings ?? []).map((k) => warnName(plan.warnings[k])))) inside[n] = (inside[n] ?? 0) + s.dt;
   const dim = d.dark >= 0.1 ? `<span class="bit">${icon('night')}${T.dark} ${dur(d.dark)}</span>` : '';
   // Beyond about 60 h FMI's detailed model, and soon the warnings, run out: say so instead of sounding sure.
-  const early = d.arrive - plan.now > 60 * HOUR;
+  const early = d.arrive - plan.now > DETAILED * HOUR;
   const again = early ? `<span class="bit">${T.early(lang === 'fi' ? dayName(d.depart - 24 * HOUR, 'short').toLowerCase() : dayName(d.depart - 24 * HOUR, 'short'))}</span>` : '';
   const shut = d.works.find((w) => w.shut);
   const spot = worstSpot(d);
@@ -240,17 +242,21 @@ function render() {
     else if (best.tie && next < 0.25) road = `<span class="bit road-is">${T.same(plan.routes.length)}</span>`;
     else road = `<span class="bit road-is">${T.best}: ${via(now.r)}${reason ? `, ${reason}` : next >= 0.25 ? `, ${T.quicker(dur(next))}` : ''}</span>`;
   }
-  const rest = `${signs}${bits}${shut ? '' : cones}`;
-  let least = '';
-  if (picks[0] && d.depart === picks[0].depart && now.r === picks[0].r && d.verdict >= 2) {
-    const kind = passedOver(d);
-    least = `<span class="bit">${kind ? T.kinder(clock(kind.depart), clock(kind.arrive)) : T.least}</span>`;
-  }
+  const least = picks[0] && d.depart === picks[0].depart && now.r === picks[0].r && d.verdict >= 2 ? `<span class="bit">${T.least}</span>` : '';
   const rests = d.breaks ? `<span class="bit">${T.breaks(clock(d.arrive + d.breaks * HOUR))}</span>` : '';
-  // Away from the day's best hour, by more than a near-tie: name it, and offer the way back.
-  const top = picks.find((x) => dayKey(x.depart) === dayKey(d.depart));
-  const back = top && ok && top.verdict <= d.verdict && !road.includes('switch') && d.score - top.score > same(d) ? `<button class="switch" id="back">${T.bestAt(clock(top.depart))}</button>` : '';
-  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span><span id="side">${plan.warnings.length ? `<button id="more" aria-label="${T.warnings(plan.warnings.length)}" title="${T.warningsTitle}"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3zM12 10v4.5M12 17v.6"/></svg>${plan.warnings.length}</button>` : ''}<button id="change" aria-label="${T.change}" title="${T.change}"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></span>${ok ? `<span class="what">${road}${back}${rests}${dim}${least}${again}</span><span class="what">${shut ? cones : ''}${say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : ''}${rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : ''}</span>${open ? `<span class="what">${rest}</span>` : ''}` : ''}`;
+  const rest = `${rests}${dim}${signs}${bits}${shut ? '' : cones}${again}`;
+  // One better departure, if there is one, takes the place of saying that the roads are alike.
+  tip = ok && !road.includes('switch') ? suggest(d, { hours: hours[day] ?? [], picks, leaving: d.depart === soonest() }) : null;
+  const to = tip?.to; const level = to && T.levels[to.verdict];
+  const hint = tip ? `<button id="tip">${tip.kind === 'best' ? T.bestAt(clock(to.depart)) : tip.kind === 'wait' ? T.wait(dayName(to.depart, 'short'), clock(to.depart), level) : T.late(clock(to.depart), level, to.dark > d.dark + 0.5, clock(to.arrive))}</button>` : '';
+  if (hint && best?.tie) road = '';
+  // Only the warnings this drive runs into; the rest are behind the line of sources.
+  const met = metBy(d).length;
+  const line = (...x) => (x.join('') ? `<span class="what">${x.join('')}</span>` : '');
+  const side = `<span id="side">${met ? `<button id="more" aria-label="${T.warnings(met)}" title="${T.warningsTitle}"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3zM12 10v4.5M12 17v.6"/></svg>${met}</button>` : ''}<button id="change" aria-label="${T.change}" title="${T.change}"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></span>`;
+  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span>${side}${ok ? line(road, hint, hint ? '' : least)
+    + line(shut ? cones : '', say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : '', early && spot ? `<span class="bit">${T.tentative}</span>` : '', rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : '')
+    + (open ? line(rest) : '') : ''}`;
 
   clearTimeout(telling); // spoken once the slider rests, not at every step
   telling = setTimeout(() => { $('live').textContent = T.spoken(dayName(d.depart), clock(d.depart), clock(d.arrive), T.route(plan.routes[now.r].name), ok ? T.levels[d.verdict] : T.word('No forecast'), spot ? T.near(T.word(spot.word), spot.p.name) : ''); }, 600);
@@ -275,6 +281,12 @@ function render() {
     if (mine) for (const q of runs((s) => s.level)) if (q.v >= 2) L.polyline(q.line, { className: 'mark', weight: 1.8, dashArray: q.v === 2 ? '1 7' : null, pane, interactive: false }).addTo(lines);
     if (!mine) L.polyline(whole, { className: 'hit', weight: 26, pane: 'tap' }).on('click', () => choose(i)).addTo(lines);
   });
+  // The chosen road answers anywhere along it, and comes last so that shared stretches are its own.
+  L.polyline(plan.routes[now.r].points.flatMap((p) => p.line), { className: 'hit', weight: 26, pane: 'tap' }).on('click', (e) => {
+    const far = (p) => (p.lat - e.latlng.lat) ** 2 + ((p.lon - e.latlng.lng) * 0.45) ** 2;
+    const s = d.stops.reduce((a, b) => (far(b.p) < far(a.p) ? b : a));
+    L.popup(POPUP).setLatLng([s.p.lat, s.p.lon]).setContent(stopText(s)).openOn(map);
+  }).addTo(lines);
   paintSky();
   paintWarnings();
   markers(all);
@@ -299,6 +311,8 @@ function siteText(w) {
   const crew = days.length ? T.crew(days.length === 7 ? T.everyDay : days.join(', '), w.busy) : '';
   return `<b>${clock(w.ms)} ${esc(siteName(w.site))}</b><br>${T.site[w.site.kind]}${facts.length ? `<br>${facts.join('<br>')}` : ''}${crew ? `<br>${crew}` : ''}`;
 }
+/** The weather at one place, at the time the car passes it. */
+const stopText = (s) => `<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${s.level === null ? T.word('No forecast') : `${esc(T.word(s.word))}, ${deg(s.temp)}`}${s.mm >= 0.1 ? `<br>${T.number(s.mm)} mm/h` : ''}${s.gust != null ? `<br>${T.gusts(Math.round(s.gust))}` : ''}${s.vis != null && s.vis < 5000 ? `<br>${T.sight(s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`)}` : ''}${s.disputed ? `<br>${T.disputed}` : ''}`;
 const POPUP = { maxWidth: 240, get autoPanPaddingTopLeft() { return [10, 40]; }, get autoPanPaddingBottomRight() { return [10, $('panel').offsetHeight + 10]; } };
 
 /** Every road on screen as a string of points a few pixels apart, for labels to keep off. */
@@ -368,9 +382,10 @@ function markers(all) {
     put(p, `<div class="end${k < 0 ? ' left' : ''}${dusky(place({ x: q.x + (k * w) / 2, y: q.y }))}"><span style="translate:0 ${dy}px">${esc(name)}</span></div>`, { interactive: false });
     taken.push({ x: q.x, y: q.y, w: 20, h: 20 }, { x: q.x + (k * (w + 14)) / 2, y: q.y + dy, w: w - 6, h: 20 });
   }
-  const pinSize = (s) => [Math.max(56, s.p.name.length * 6.2), 34];
-  const pin = (s, b) => (lead(s.p, at(s.p), b), taken.push(b), put(place(b), `<div class="pin ${cls(s.level)}${dusky(place(b))}"><b title="${esc(T.word(s.word))}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>`))
-    .bindPopup(`<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${esc(T.word(s.word))}, ${deg(s.temp)}${s.mm >= 0.1 ? `<br>${T.number(s.mm)} mm/h` : ''}${s.gust != null ? `<br>${T.gusts(Math.round(s.gust))}` : ''}${s.vis != null && s.vis < 5000 ? `<br>${T.sight(s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`)}` : ''}${s.disputed ? '<br>${T.disputed}' : ''}`, POPUP);
+  // Where all is well, a temperature will do.
+  const pinSize = (s) => (s.level ? [Math.max(56, s.p.name.length * 6.2), 34] : [36, 18]);
+  const pin = (s, b) => (lead(s.p, at(s.p), b), taken.push(b), put(place(b), s.level ? `<div class="pin ${cls(s.level)}${dusky(place(b))}"><b title="${esc(T.word(s.word))}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>` : `<div class="calm${dusky(place(b))}"><span title="${esc(s.p.name)}">${deg(s.temp)}</span></div>`))
+    .bindPopup(stopText(s), POPUP);
   // The spot the summary names comes before anything else that wants the space.
   const named = new Set([plan.trip.from, plan.trip.to]);
   const said = [at(pts[0]), at(pts.at(-1))]; // where the road has been described: the next label keeps its distance
@@ -516,7 +531,15 @@ function goto(k) {
   const x = picks.find((q) => dayKey(q.depart) === k);
   setDay(k);
   now = { r: x?.r ?? now.r, depart: x?.depart ?? Math.max(ticks[18], soonest()), auto: true };
-  map.closePopup(); bars(); render();
+  map.closePopup(); bars(); render(); settle();
+}
+
+/** Go to one particular departure. */
+function goAt(x) {
+  setDay(dayKey(x.depart));
+  now = { r: x.r, depart: x.depart, auto: true };
+  map.closePopup(); bars(); render(); settle(); reveal(dayKey(x.depart), 'smooth');
+  $('slider').focus({ preventScroll: true });
 }
 
 /** Tapping another road holds it still; tapping the best one goes back to following the best. */
@@ -524,7 +547,10 @@ function choose(i) { now.r = i; now.auto = i === bestRoad(plan.routes.map((_, k)
 
 function about() {
   const stamp = new Intl.DateTimeFormat(T.locale, { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(plan.issued ?? plan.now);
-  $('infotext').innerHTML = `${plan.warnings.map((w) => `<p><strong>${esc(own(w, 'title'))}</strong><br>${esc(own(w, 'text'))}</p>`).join('')}${plan.missing.length ? `<p><strong>${esc(T.absent(plan.missing.map((m) => T.missing[m] ?? m).join(', ')))}</strong></p>` : ''}
+  const met = d ? metBy(d) : [];
+  const say = (list) => list.map((w) => `<p><strong>${esc(own(w, 'title'))}</strong><br>${esc(own(w, 'text'))}</p>`).join('');
+  const others = say(plan.warnings.filter((_, k) => !met.includes(k)));
+  $('infotext').innerHTML = `${say(met.map((k) => plan.warnings[k]))}${others ? `<h3>${T.others}</h3>${others}` : ''}${plan.missing.length ? `<p><strong>${esc(T.absent(plan.missing.map((m) => T.missing[m] ?? m).join(', ')))}</strong></p>` : ''}
   <p>${T.colours}</p>
   <p>${(plan.issued ? T.issued : T.fetched)(stamp)} ${T.guide}</p>
   <p>${T.sources}</p>`;
@@ -585,13 +611,14 @@ $('ask').addEventListener('submit', (e) => {
 });
 for (const id of ['slider', 'picks']) $(id).addEventListener('pointerdown', () => { if (plan && !$('go').disabled) $('status').textContent = ''; });
 $('slider').addEventListener('input', (e) => { now.depart = Math.max(ticks[+e.target.value], soonest()); map.closePopup(); update(); });
+$('slider').addEventListener('change', () => requestAnimationFrame(settle)); // not while it is moving
 $('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) goto(b.dataset.day); });
 $('now').addEventListener('click', (e) => { if (e.target.closest('#facts')) { open = !open; render(); if (!moved) { fit(); render(); } $('facts')?.focus(); }
   if (e.target.closest('#change')) search(true);
-  if (e.target.closest('#more')) $('info').showModal();
+  if (e.target.closest('#more')) { about(); $('info').showModal(); }
   if (e.target.closest('#spot')) worstPin?.openPopup();
-  if (e.target.closest('#back')) { goto(dayKey(now.depart)); $('slider').focus({ preventScroll: true }); } else if (e.target.closest('.switch')) { now.auto = true; bars(); render(); document.querySelector('.via.on')?.focus({ preventScroll: true }); } });
-$('credit').addEventListener('click', () => $('info').showModal());
+  if (e.target.closest('#tip')) goAt(tip.to); else if (e.target.closest('.switch')) { now.auto = true; bars(); render(); document.querySelector('.via.on')?.focus({ preventScroll: true }); } });
+$('credit').addEventListener('click', () => { if (plan) about(); $('info').showModal(); });
 $('close').addEventListener('click', () => $('info').close());
 map.on('zoomend', () => { map.getContainer().classList.toggle('close', map.getZoom() > 9); if (plan) markers(plan.routes.map((_, i) => drive(plan, i, now.depart))); });
 map.on('resize', () => { if (plan) { if (!moved) fit(); update(); } });

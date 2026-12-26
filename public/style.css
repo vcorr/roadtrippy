@@ -95,7 +95,7 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 /* The bundled lakes are drawn for the whole country: up close, only hint at them. */
 .close .lake{fill-opacity:.35;stroke-opacity:.35}
 #bars{display:block;position:relative;padding:0;margin:0 15px}
-#bars i{position:absolute;bottom:0;width:max(5px,3%);transform:translateX(-50%)}#bars .off{opacity:.38}
+#bars i{position:absolute;bottom:0;width:max(5px,3%);transform:translateX(-50%)}
 #days{justify-content:space-between;padding:0 7px}#days span{border:0;padding:0;overflow:visible}
 .say{color:var(--ink);font-weight:600}
 #facts{position:relative;border:0;background:none;padding:0;min-height:24px;font-size:13px;color:var(--soft);text-decoration:underline}#facts::after{content:"";position:absolute;inset:-6px}
@@ -183,3 +183,14 @@ svg .warn.tint{stroke:none}svg .warn.edge{fill:none;stroke:light-dark(#b89c00,#a
 #prev,#next{position:relative;height:38px;margin-bottom:9px;border:0;padding:0;background:none;display:grid;place-items:center}#prev::after,#next::after{content:"";position:absolute;inset:-22px 0 -9px}#prev:disabled,#next:disabled{opacity:.25;cursor:default}
 /* All the days there are, four to a phone, the rest a swipe away. */
 @media(max-width:759px){#picks.many{overflow-x:auto;padding-top:8px;margin-top:-4px}.many .pick{flex:0 0 calc((100% - 12px)/4)}}
+
+/* A day's card: its best hour with that hour's verdict, and the whole day in a line beneath. */
+.pick::before{display:none}.pick{padding-bottom:6px}.pick>span{opacity:var(--sure)}
+.pick i::before{content:"";display:inline-block;width:7px;height:7px;margin-right:3px;border-radius:50%;background:var(--c)}
+.pick u{position:absolute;left:5px;right:5px;bottom:3px;height:5px;border-radius:2px;opacity:var(--sure)}
+@media(min-width:760px){.pick{height:42px;padding-bottom:9px}}#picks:not(.many) .pick{height:42px;padding-bottom:9px}
+#tip{position:relative;border:0;background:none;padding:0;min-height:24px;text-align:left;font-size:13px;font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:3px}#tip::after{content:"";position:absolute;inset:-5px 0}#tip::before{content:"→ ";display:inline-block;margin-right:4px}
+/* Fair weather keeps its voice down. */
+.calm{position:relative;transform:translate(-50%,-50%);width:max-content;font-size:12px;font-weight:700;color:var(--ink);cursor:pointer}.calm span{text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg)}.calm::after{content:"";position:absolute;inset:-8px -6px}
+.calm.dusk>span{text-shadow:0 0 3px #0b1526,0 0 3px #0b1526,0 0 3px #0b1526}
+#infotext h3{font-size:14px;margin:14px 0 4px}

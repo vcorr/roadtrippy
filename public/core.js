@@ -198,23 +198,35 @@ export function bestRoad(drives) {
   return { ...pick, tie: close.length > 1 && close.length === drives.length };
 }
 
+/** For each day, the best road at each of its 24 hours; null where the hour is gone or has no full forecast. */
+export const hourly = (plan) => plan.trip.days.map((day) => Array.from({ length: 24 }, (_, h) => day + h * HOUR)
+  .map((t) => (t < plan.now ? null : bestRoad(plan.routes.map((_, r) => drive(plan, r, t))))));
+
 /** The best drive of each day, best day first. Between near-equal hours, the one with most daylight. */
-export function recommend(plan) {
-  const all = [];
-  for (const day of plan.trip.days) {
+export function recommend(plan, hours = hourly(plan)) {
+  return plan.trip.days.map((day, i) => {
     // In the evening, whatever is left of today.
     const last = day + plan.trip.hours[1] * HOUR < plan.now ? 23 : plan.trip.hours[1];
-    for (let h = plan.trip.hours[0]; h <= last; h++) {
-      const depart = day + h * HOUR;
-      if (depart < plan.now) continue;
-      const d = bestRoad(plan.routes.map((_, r) => drive(plan, r, depart)));
-      if (d) all.push(d);
-    }
-  }
-  all.sort((a, b) => a.score - b.score || a.depart - b.depart);
-  const days = Map.groupBy ? [...Map.groupBy(all, (d) => dayKey(d.depart)).values()] : Object.values(all.reduce((o, d) => { (o[dayKey(d.depart)] ??= []).push(d); return o; }, {}));
-  return days.map((ds) => ds.filter((d) => d.score - ds[0].score < same(d)).reduce((a, b) => (b.dark < a.dark - 0.1 ? b : a)))
-    .sort((a, b) => a.score - b.score);
+    const ds = hours[i].slice(plan.trip.hours[0], last + 1).filter(Boolean).sort((a, b) => a.score - b.score || a.depart - b.depart);
+    return ds.length ? ds.filter((d) => d.score - ds[0].score < same(d)).reduce((a, b) => (b.dark < a.dark - 0.1 ? b : a)) : null;
+  }).filter(Boolean).sort((a, b) => a.score - b.score);
+}
+
+/** Late, but not absurd: off after five in the morning, there by two at night. */
+const bearable = (d) => localParts(d.depart).h >= 5 && (dayKey(d.arrive) === dayKey(d.depart) || d.arrive <= d.depart + 21 * HOUR && localParts(d.arrive - 1).h < 2);
+/**
+ * One better departure worth naming, or null. First a better verdict the same day; then one that costs a late
+ * evening; then, for someone about to leave, the soonest day that is better; last, a merely smoother hour,
+ * unless the drive is good as it is.
+ */
+export function suggest(d, { hours, picks, leaving }) {
+  const top = picks.find((x) => dayKey(x.depart) === dayKey(d.depart));
+  if (top && top.verdict < d.verdict) return { kind: 'best', to: top };
+  const late = hours.filter((x) => x && x.verdict < d.verdict && bearable(x)).sort((a, b) => a.verdict - b.verdict || a.score - b.score)[0];
+  if (late) return { kind: 'late', to: late };
+  const next = leaving && picks.filter((x) => x.depart > d.depart && x.verdict < d.verdict).sort((a, b) => a.depart - b.depart)[0];
+  if (next) return { kind: 'wait', to: next };
+  return top && d.verdict && top.verdict === d.verdict && d.score - top.score > same(d) ? { kind: 'best', to: top } : null;
 }
 
 const KINDS = [['icy', /near freezing|Freezing rain/], ['rain', /[Rr]ain|Thunder/], ['snow', /[Ss]now/], ['sleet', /[Ss]leet/], ['ice', /ice or slush/], ['surface', /road surface/], ['fog', /[Ff]og/], ['wind', /[Gg]ust/], ['warning', /warning area/]];

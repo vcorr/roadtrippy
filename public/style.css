@@ -103,11 +103,32 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 #slider{margin-top:-5px}#days{margin-top:-11px}
 @media(max-width:379px){#key{gap:5px;font-size:11px}}#key span{flex:none}
 /* While a new trip loads, or its search has failed, the old one steps back. */
-.busy #panel>*,.busy:has(#panel:not([hidden])) .leaflet-map-pane{opacity:.45;transition:opacity .2s}.busy #panel{pointer-events:none}
-#status:not(:empty)+#skykey{display:none}
+.busy #result,.busy:has(#result:not([hidden])) .leaflet-map-pane{opacity:.45;transition:opacity .2s}.busy #result{pointer-events:none}
 .pick{height:38px;border-radius:10px;text-align:left;line-height:1.15}.pick small{display:block;font-weight:600;font-size:11px;color:var(--soft)}.pick::after{inset:-3px}
 #now{min-height:74px}
 #status span{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px}.try{min-height:40px;border:1px solid #fff6;border-radius:8px;background:none;padding:0 12px;font-weight:600;text-align:left}
 .switch{min-height:24px;margin:0}.pin.up{transform:translate(-50%,calc(-50% - 26px))}
 /* Fingers zoom a phone; the buttons are for wider windows, whatever size the page first opened at. */
 @media(max-width:759px){.leaflet-control-zoom{display:none}}
+
+/* The map keeps the screen to itself; everything else, search included, lives in the panel. */
+#skykey{top:8px}
+#panel{padding:8px 12px 4px}
+#ask{position:static;max-width:none;margin:0;padding:0;box-shadow:none;border-radius:9px;background:light-dark(#eef1f4,#1d2c3c)}
+#q{height:36px}#go{height:36px}
+#status{position:static;width:auto;margin:6px 0 2px;padding:0 2px;background:none;color:var(--ink);font-size:13px}.try{border-color:var(--line)}
+#picks{margin:4px -12px 0;padding:2px 12px}#picks[hidden]{display:none}
+.pick{height:34px;border-radius:9px;font-size:13px;line-height:1.1}
+#now{margin:4px 0 3px;min-height:0;row-gap:1px}#now strong{font-size:18px}
+#key{margin:0 0 3px}
+#bars{--tall:26px;height:calc(var(--tall) + 13px)}
+#slider{height:38px;margin-top:-4px}#days{margin-top:-9px;font-size:11px;line-height:1.2}
+.link{position:relative;border:0;background:none;padding:0;min-height:24px;font-size:13px;color:var(--soft);text-decoration:underline}.link::after{content:"";position:absolute;inset:-6px 0}
+#credit{position:relative;display:block;width:100%;margin:2px 0 0;border:0;background:none;padding:0;font-size:10px;line-height:14px;text-align:center;color:var(--soft)}#credit::after{content:"";position:absolute;inset:-4px 0}
+/* While typing on a phone, the keyboard needs the room more than the answer does. */
+@media(pointer:coarse){#panel:has(#q:focus) #result{display:none}}
+#more{margin-left:auto}
+#panel{padding-bottom:7px}
+#credit{position:absolute;bottom:100%;right:8px;width:auto;margin:0;text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg);color:var(--ink)}
+/* Keeps the arrow's enlarged tap area on the arrow. */
+#go{position:relative}

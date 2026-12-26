@@ -61,12 +61,13 @@ function show(p) {
   picks = recommend(p);
   now = picks[0] ? { r: picks[0].r, depart: picks[0].depart, auto: true } : { r: 0, depart: Math.max(Math.ceil(p.now / HALF) * HALF, p.trip.days[0] + 9 * HOUR), auto: true };
   setDay(dayKey(now.depart));
-  $('panel').hidden = false;
+  $('result').hidden = false;
   $('status').textContent = picks.length ? '' : 'No full forecast for those days yet.';
   $('picks').innerHTML = p.trip.days.filter((t) => t + 23.5 * HOUR >= p.now).map((t) => {
     const x = picks.find((q) => dayKey(q.depart) === dayKey(t));
     return `<button class="pick ${x ? cls(x.verdict) : 'lx'}" id="day${dayKey(t)}" data-day="${dayKey(t)}"><span>${dayName(t, 'short')}${x ? ` ${clock(x.depart)}${x === picks[0] && picks.length > 1 ? ' <b aria-label="best day">★</b>' : ''}` : ''}<small>${x ? amount(x) : 'No forecast'}</small></span></button>`;
   }).join('');
+  $('picks').hidden = $('picks').children.length < 2;
   tags = p.routes.map((r, i) => labelSpot(p, r, i));
   about();
   $('picks').querySelector(`[data-day="${dayKey(now.depart)}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -96,7 +97,7 @@ map.on('dragstart zoomstart', () => { if (!fitting) moved = true; });
 function fit() {
   const all = plan.routes.flatMap((r) => r.points.map((x) => [x.lat, x.lon]));
   fitting = true;
-  map.fitBounds(all, { paddingTopLeft: [40, 92], paddingBottomRight: [46, $('panel').offsetHeight + 22], animate: false });
+  map.fitBounds(all, { paddingTopLeft: [40, 52], paddingBottomRight: [46, $('panel').offsetHeight + 22], animate: false });
   fitting = false; moved = false;
 }
 
@@ -196,7 +197,7 @@ function render() {
   // Away from the day's best hour, by more than a near-tie: name it, and offer the way back.
   const top = picks.find((x) => dayKey(x.depart) === dayKey(d.depart));
   const back = top && ok && !road.includes('switch') && d.score - top.score > same(d) ? `<button class="switch" id="back">Best at ${clock(top.depart)}</button>` : '';
-  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? LEVELS[d.verdict] : 'No forecast'}</span>${ok ? `<span class="what">${road}${back}</span><span class="what">${least}${rests}${dim}${again}</span><span class="what">${shut ? cones : ''}${say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : ''}${rest ? `<button id="facts" aria-expanded="${open}">${open ? 'Less' : 'All details'}</button>` : ''}</span>${open ? `<span class="what">${rest}</span>` : ''}` : ''}`;
+  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? LEVELS[d.verdict] : 'No forecast'}</span>${plan.warnings.length ? `<button id="more" class="link">${plan.warnings.length} warning${plan.warnings.length > 1 ? 's' : ''}</button>` : ''}${ok ? `<span class="what">${road}${back}${rests}${dim}${least}${again}</span><span class="what">${shut ? cones : ''}${say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : ''}${rest ? `<button id="facts" aria-expanded="${open}">${open ? 'Less' : 'Details'}</button>` : ''}</span>${open ? `<span class="what">${rest}</span>` : ''}` : ''}`;
 
   clearTimeout(telling); // spoken once the slider rests, not at every step
   telling = setTimeout(() => { $('live').textContent = `${dayName(d.depart)} ${clock(d.depart)}, arriving ${clock(d.arrive)}, ${plan.routes[now.r].name}. ${ok ? LEVELS[d.verdict] : 'No forecast'}. ${spot ? `${spot.word} near ${spot.p.name}.` : ''}`; }, 600);
@@ -246,7 +247,7 @@ function siteText(w) {
   const crew = days.length ? `Work on ${days.length === 7 ? 'every day' : days.join(', ')}. ${w.busy ? 'Expect it when you pass.' : 'Nobody working when you pass.'}` : '';
   return `<b>${clock(w.ms)} ${esc(siteName(w.site))}</b><br>${{ works: 'Road works', accident: 'Accident', notice: 'Traffic notice' }[w.site.kind]}${facts.length ? `<br>${facts.join('<br>')}` : ''}${crew ? `<br>${crew}` : ''}`;
 }
-const POPUP = { maxWidth: 240, get autoPanPaddingTopLeft() { return [10, 70]; }, get autoPanPaddingBottomRight() { return [10, $('panel').offsetHeight + 10]; } };
+const POPUP = { maxWidth: 240, get autoPanPaddingTopLeft() { return [10, 40]; }, get autoPanPaddingBottomRight() { return [10, $('panel').offsetHeight + 10]; } };
 
 function markers(all) {
   if (!d) return;
@@ -276,7 +277,7 @@ function markers(all) {
   }
   plan.routes.forEach((r, i) => {
     const q = at(tags[i]); const w = Math.max(r.name.length * 6.6, 66) + 20;
-    const inX = (v) => Math.max(w / 2 + 6, Math.min(map.getSize().x - w / 2 - 6, v)); const inY = (v) => Math.max(76, Math.min(floor - 6, v));
+    const inX = (v) => Math.max(w / 2 + 6, Math.min(map.getSize().x - w / 2 - 6, v)); const inY = (v) => Math.max(52, Math.min(floor - 6, v));
     // Nearest place, up, down or sideways, that is clear of everything already there.
     const steps = [0, -20, 20, -40, 40, -76, 76, -114, 114];
     const { x, y } = steps.flatMap((dy) => [0, -50, 50, -90, 90].map((dx) => ({ x: inX(q.x + dx), y: inY(q.y + dy), far: Math.abs(dy) + Math.abs(dx) * 1.6 })))
@@ -291,7 +292,7 @@ function markers(all) {
       const box = L.latLngBounds(a); const c = box.getCenter();
       const q = map.latLngToContainerPoint(c);
       const wide = map.latLngToContainerPoint(box.getNorthEast()).x - map.latLngToContainerPoint(box.getSouthWest()).x;
-      if (wide < 36 || q.x < 24 || q.x > size.x - 24 || q.y < 92 || q.y > floor || !clear(q, 32, 30)) continue;
+      if (wide < 36 || q.x < 24 || q.x > size.x - 24 || q.y < 50 || q.y > floor || !clear(q, 32, 30)) continue;
       taken.push({ x: q.x, y: q.y, w: 30, h: 28 });
       put({ lat: c.lat, lon: c.lng }, `<button class="sign ${esc(w.colour)}" aria-label="${esc(w.title)}">${icon(w.code === 'trafficWeather' ? 'car' : 'alert')}</button>`)
         .bindPopup(`<b>${dayName(w.from, 'short')} ${clock(w.from)} – ${dayName(w.to, 'short')} ${clock(w.to)}</b><br>${esc(w.text)}`, POPUP);
@@ -387,7 +388,6 @@ function choose(i) { now.r = i; now.auto = i === bestRoad(plan.routes.map((_, k)
 
 function about() {
   const stamp = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(plan.issued ?? plan.now);
-  $('more').textContent = plan.warnings.length ? `${plan.warnings.length} warning${plan.warnings.length > 1 ? 's' : ''}` : 'Sources';
   $('infotext').innerHTML = `${plan.warnings.map((w) => `<p><strong>${esc(w.title)}</strong><br>${esc(w.text)}</p>`).join('')}${plan.missing.length ? `<p><strong>Not available just now: ${esc(plan.missing.join(', '))}.</strong></p>` : ''}
   <p>On the map, blue is rain, violet is snow and grey is fog, each as it will be when you are nearest to it.</p>
   <p>${plan.issued ? 'Forecast issued by FMI' : 'Forecast fetched'} ${stamp}. A guide, not a guarantee.</p>
@@ -410,6 +410,8 @@ async function ask(q) {
   } finally { $('go').disabled = false; document.body.classList.remove('busy'); }
 }
 
+map.fitBounds([[59.8, 20.6], [70.1, 31.5]], { paddingTopLeft: [10, 10], paddingBottomRight: [10, $('panel').offsetHeight + 10], animate: false });
+moved = false;
 const preview = document.documentElement.dataset.preview;
 $('ask').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -422,9 +424,10 @@ for (const id of ['slider', 'picks']) $(id).addEventListener('pointerdown', () =
 $('slider').addEventListener('input', (e) => { now.depart = Math.max(ticks[+e.target.value], Math.ceil(plan.now / HALF) * HALF); map.closePopup(); update(); });
 $('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) goto(b.dataset.day); });
 $('now').addEventListener('click', (e) => { if (e.target.closest('#facts')) { open = !open; render(); if (!moved) { fit(); render(); } $('facts')?.focus(); }
+  if (e.target.closest('#more')) $('info').showModal();
   if (e.target.closest('#spot')) worstPin?.openPopup();
   if (e.target.closest('#back')) { goto(dayKey(now.depart)); $('slider').focus({ preventScroll: true }); } else if (e.target.closest('.switch')) { now.auto = true; bars(); render(); document.querySelector('.via.on')?.focus({ preventScroll: true }); } });
-$('more').addEventListener('click', () => $('info').showModal());
+$('credit').addEventListener('click', () => $('info').showModal());
 $('close').addEventListener('click', () => $('info').close());
 map.on('zoomend', () => { map.getContainer().classList.toggle('close', map.getZoom() > 9); if (plan) markers(plan.routes.map((_, i) => drive(plan, i, now.depart))); });
 map.on('resize', () => { if (plan) { if (!moved) fit(); update(); } });

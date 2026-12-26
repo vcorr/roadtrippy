@@ -107,7 +107,7 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 .pick{height:38px;border-radius:10px;text-align:left;line-height:1.15}.pick small{display:block;font-weight:600;font-size:11px;color:var(--soft)}.pick::after{inset:-3px}
 #now{min-height:74px}
 #status span{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px}.try{min-height:40px;border:1px solid #fff6;border-radius:8px;background:none;padding:0 12px;font-weight:600;text-align:left}
-.switch{min-height:24px;margin:0}.pin.up{transform:translate(-50%,calc(-50% - 26px))}
+.switch{min-height:24px;margin:0}
 /* Fingers zoom a phone; the buttons are for wider windows, whatever size the page first opened at. */
 @media(max-width:759px){.leaflet-control-zoom{display:none}}
 
@@ -146,3 +146,6 @@ dialog{max-width:min(520px,calc(100vw - 32px));border:0;border-radius:14px;backg
 .many .pick small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .many .pick b{position:absolute;top:-7px;right:-2px;font-size:12px;text-shadow:0 0 2px var(--bg),0 0 2px var(--bg)}}
 @media(max-width:759px){.many .pick{height:38px;padding-bottom:5px}.many .pick::before{position:absolute;left:5px;right:5px;bottom:3px;width:auto;height:4px;border-radius:2px}}
+/* Labels stand beside the road, each tied to its spot by a thin line. */
+.lead{stroke:var(--ink);stroke-width:1.5;fill:none}.lead.halo{stroke:var(--bg);stroke-width:4}
+.foot{fill:var(--bg);fill-opacity:1;stroke:var(--ink);stroke-width:1.5}

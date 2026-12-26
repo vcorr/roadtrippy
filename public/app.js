@@ -44,8 +44,8 @@ function iconFor(s) {
 // The map: drawn from our own coastline and lakes, so it needs no tile service.
 const map = L.map('map', { zoomControl: false, attributionControl: false, minZoom: 3, maxZoom: 11, zoomSnap: 0.25, maxBounds: [[-60, -90], [85, 140]] }).setView([64.5, 26], 5);
 L.control.zoom({ position: 'topright' }).addTo(map);
-for (const [name, z] of [['warn', 340], ['wx', 350], ['others', 410], ['chosen', 420], ['tap', 430]]) map.createPane(name).style.zIndex = z;
-map.getPane('wx').style.pointerEvents = 'none';
+for (const [name, z] of [['warn', 340], ['wx', 350], ['others', 410], ['chosen', 420], ['tap', 430], ['leads', 440]]) map.createPane(name).style.zIndex = z;
+for (const p of ['wx', 'leads']) map.getPane(p).style.pointerEvents = 'none';
 fetch('base.json').then((r) => r.json()).then((b) => {
   const add = (rings, className) => L.polygon(rings, { className, fillOpacity: 1, interactive: false, smoothFactor: 0.6, pane: 'tilePane', renderer: base }).addTo(map);
   add(b.land.map((r) => [r]), 'land'); add(b.finland.map((r) => [r]), 'finland'); add(b.lakes, 'lake');
@@ -251,6 +251,20 @@ function siteText(w) {
 }
 const POPUP = { maxWidth: 240, get autoPanPaddingTopLeft() { return [10, 40]; }, get autoPanPaddingBottomRight() { return [10, $('panel').offsetHeight + 10]; } };
 
+/** Every road on screen as a string of points a few pixels apart, for labels to keep off. */
+function roadDots() {
+  return plan.routes.flatMap((r, i) => {
+    const out = []; let a = null;
+    for (const p of r.points.flatMap((x) => x.line)) {
+      const b = map.latLngToContainerPoint(p); const far = a ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
+      if (a && far < 4) continue;
+      for (let k = 6; k < far; k += 6) out.push({ x: a.x + ((b.x - a.x) * k) / far, y: a.y + ((b.y - a.y) * k) / far, i });
+      out.push({ x: b.x, y: b.y, i }); a = b;
+    }
+    return out;
+  });
+}
+
 function markers(all) {
   if (!d) return;
   pins.clearLayers();
@@ -258,45 +272,86 @@ function markers(all) {
   const size = map.getSize(); const floor = size.y - $('panel').offsetHeight - 20; // the part of the map in view
   const at = (p) => map.latLngToContainerPoint([p.lat, p.lon]);
   const clear = (q, w, h) => taken.every((t) => Math.abs(t.x - q.x) > (t.w + w) / 2 || Math.abs(t.y - q.y) > (t.h + h) / 2);
+  const dots = roadDots().filter((o) => o.x > -200 && o.y > -200 && o.x < size.x + 200 && o.y < size.y + 200);
+  /** How much road a box would hide; the chosen road counts most. */
+  const hides = (q, w, h) => dots.reduce((n, o) => n + (Math.abs(o.x - q.x) < w / 2 + 5 && Math.abs(o.y - q.y) < h / 2 + 5 ? (o.i === now.r ? 3 : 1) : 0), 0);
+  const inView = (q, w = 0, h = 0) => q.x - w / 2 >= 5 && q.x + w / 2 <= size.x - 5 && q.y - h / 2 >= 34 && q.y + h / 2 <= floor + 8;
+  /** The nearest clear space beside a point on the road. With `must`, the least bad place when there is none. */
+  const beside = (q, w, h, { must = false, reach = 24 } = {}) => {
+    const seen = inView(q); let best = null;
+    for (let gap = 9; gap <= reach; gap += 7) {
+      for (let k = 0; k < 16; k++) {
+        const [cx, sy] = [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)];
+        const edge = Math.min(w / 2 / Math.max(Math.abs(cx), 1e-6), h / 2 / Math.max(Math.abs(sy), 1e-6));
+        const c = { x: q.x + cx * (edge + gap), y: q.y + sy * (edge + gap), w, h };
+        if (seen && !inView(c, w, h)) continue;
+        const free = clear(c, w + 4, h + 2); const over = hides(c, w, h);
+        if (!must && (!free || over)) continue;
+        // a lead that runs under another label would point at the wrong thing
+        const along = (t) => ({ x: q.x + cx * t, y: q.y + sy * t });
+        const crossed = Array.from({ length: Math.max(0, Math.floor((gap - 12) / 6)) }, (_, i) => along(12 + i * 6)).filter((o) => hides(o, 0, 0)).length;
+        const mid = crossed || !clear(along(gap * 0.35), 2, 2) || !clear(along(gap * 0.7), 2, 2);
+        if (!must && mid) continue;
+        const cost = gap + Math.abs(sy) * 5 + (free ? 0 : 400) + over * 25 + (mid ? 60 + crossed * 15 : 0);
+        if (!best || cost < best.cost) best = { ...c, cost };
+      }
+    }
+    return best;
+  };
+  const place = (q) => { const g = map.containerPointToLatLng([q.x, q.y]); return { lat: g.lat, lon: g.lng }; };
+  /** A thin line from the road to the label that speaks for it. */
+  const lead = (p, q, b) => {
+    const end = { x: Math.max(b.x - b.w / 2 + 6, Math.min(b.x + b.w / 2 - 6, q.x)), y: Math.max(b.y - b.h / 2 + 6, Math.min(b.y + b.h / 2 - 6, q.y)) };
+    const e = place(end);
+    for (const k of ['halo', '']) L.polyline([[p.lat, p.lon], [e.lat, e.lon]], { className: `lead ${k}`, pane: 'leads', interactive: false }).addTo(pins);
+    L.circleMarker([p.lat, p.lon], { className: 'foot', radius: 3, pane: 'leads', interactive: false }).addTo(pins);
+  };
   const put = (p, html, opt = {}) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html, iconSize: [0, 0] }), keyboard: false, ...opt }).addTo(pins);
   const pts = plan.routes[now.r].points;
   for (const [p, name] of [[pts[0], plan.trip.from], [pts.at(-1), plan.trip.to]]) {
-    const q = at(p); const w = name.length * 8 + 24; const left = q.x + w > map.getSize().x - 8;
-    put(p, `<div class="end${left ? ' left' : ''}">${esc(name)}</div>`, { interactive: false });
-    taken.push({ x: q.x + (left ? -w / 2 : w / 2), y: q.y, w, h: 22 });
+    const q = at(p); const w = name.length * 8 + 24;
+    // Left or right of its dot, and a little up or down, wherever the road is not.
+    const [k, dy] = [1, -1].flatMap((side) => [0, -14, 14].map((up) => [side, up])).map((o) => {
+      const c = { x: q.x + (o[0] * (w + 14)) / 2, y: q.y + o[1] };
+      return { o, c, cost: hides(c, w - 16, 12) * 10 + Math.abs(o[1]) + (inView(q) && !inView(c, w - 14, 16) ? 1000 : 0) };
+    }).sort((x, y) => x.cost - y.cost)[0].o;
+    put(p, `<div class="end${k < 0 ? ' left' : ''}"><span style="translate:0 ${dy}px">${esc(name)}</span></div>`, { interactive: false });
+    taken.push({ x: q.x, y: q.y, w: 20, h: 20 }, { x: q.x + (k * (w + 14)) / 2, y: q.y + dy, w: w - 6, h: 20 });
   }
-  const pin = (s, up) => put(s.p, `<div class="pin ${cls(s.level)}${up ? ' up' : ''}"><b title="${esc(s.word)}">${icon(iconFor(s))}${deg(s.temp)}</b>${up ? '' : `<span>${esc(s.p.name)}</span>`}</div>`)
+  const pinSize = (s) => [Math.max(56, s.p.name.length * 6.2), 34];
+  const pin = (s, b) => (lead(s.p, at(s.p), b), taken.push(b), put(place(b), `<div class="pin ${cls(s.level)}"><b title="${esc(s.word)}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>`))
     .bindPopup(`<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${esc(s.word)}, ${deg(s.temp)}${s.mm >= 0.1 ? `<br>${s.mm.toFixed(1)} mm/h` : ''}${s.gust != null ? `<br>Gusts ${Math.round(s.gust)} m/s` : ''}${s.vis != null && s.vis < 5000 ? `<br>Visibility ${s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`}` : ''}${s.disputed ? '<br>FMI’s forecasts disagree' : ''}`, POPUP);
   // The spot the summary names comes before anything else that wants the space.
-  const named = new Set();
+  const named = new Set([plan.trip.from, plan.trip.to]);
+  const said = [at(pts[0]), at(pts.at(-1))]; // where the road has been described: the next label keeps its distance
   const worst = worstSpot(d); worstPin = null;
   if (worst) {
-    const s = d.stops.find((x) => x.ms === worst.ms); const q = at(s.p);
-    const up = !clear(q, 40, 20);
-    worstPin = pin(s, up).setZIndexOffset(600);
+    const s = d.stops.find((x) => x.ms === worst.ms);
+    worstPin = pin(s, beside(at(s.p), ...pinSize(s), { must: true, reach: 60 })).setZIndexOffset(600);
+    said.push(at(s.p));
     named.add(s.p.name);
-    taken.push({ x: q.x, y: q.y + (up ? -26 : 6), w: Math.max(56, s.p.name.length * 6.2), h: 36 });
   }
   plan.routes.forEach((r, i) => {
     const q = at(tags[i]); const w = Math.max(r.name.length * 6.6, 66) + 20;
-    const inX = (v) => Math.max(w / 2 + 6, Math.min(map.getSize().x - w / 2 - 6, v)); const inY = (v) => Math.max(52, Math.min(floor - 6, v));
-    // Nearest place, up, down or sideways, that is clear of everything already there.
-    const steps = [0, -20, 20, -40, 40, -76, 76, -114, 114];
-    const { x, y } = steps.flatMap((dy) => [0, -50, 50, -90, 90].map((dx) => ({ x: inX(q.x + dx), y: inY(q.y + dy), far: Math.abs(dy) + Math.abs(dx) * 1.6 })))
-      .sort((a, b) => a.far - b.far).find((c) => clear(c, w + 4, 36)) ?? { x: inX(q.x), y: inY(q.y) };
-    const spot = map.containerPointToLatLng([x, y]);
-    put({ lat: spot.lat, lon: spot.lng }, `<button class="via ${cls(all[i].verdict)}${i === now.r ? ' on' : ''}" aria-pressed="${i === now.r}">${esc(r.name)}<br>${dur(r.hours)}</button>`, { zIndexOffset: 500 }).on('click', () => choose(i));
-    taken.push({ x, y, w, h: 34 });
+    const b = beside(q, w, 34, { must: true, reach: 100 }) ?? { x: q.x, y: q.y, w, h: 34 };
+    lead(tags[i], q, b); taken.push(b);
+    put(place(b), `<button class="via ${cls(all[i].verdict)}${i === now.r ? ' on' : ''}" aria-pressed="${i === now.r}">${esc(r.name)}<br>${dur(r.hours)}</button>`, { zIndexOffset: 500 }).on('click', () => choose(i));
   });
   // One sign per warned region that has room for it.
+  const signs = [];
   for (const w of active()) {
     for (const a of w.areas) {
       const box = L.latLngBounds(a); const c = box.getCenter();
-      const q = map.latLngToContainerPoint(c);
+      const mid = map.latLngToContainerPoint(c);
       const wide = map.latLngToContainerPoint(box.getNorthEast()).x - map.latLngToContainerPoint(box.getSouthWest()).x;
-      if (wide < 36 || q.x < 24 || q.x > size.x - 24 || q.y < 50 || q.y > floor || !clear(q, 32, 30)) continue;
+      // As near the middle of the region as the roads and labels allow.
+      const step = Math.min(wide / 5, 26);
+      const q = wide < 36 ? null : [0, 1, 2].flatMap((k) => (k ? [[k, 0], [-k, 0], [0, k], [0, -k], [k, k], [-k, k], [k, -k], [-k, -k]] : [[0, 0]])).map(([i, j]) => ({ x: mid.x + i * step, y: mid.y + j * step }))
+        .find((o) => signs.every((g) => Math.hypot(g.x - o.x, g.y - o.y) > 80) && inView(o, 34, 32) && clear(o, 32, 30) && !hides(o, 28, 26));
+      if (!q) continue;
+      signs.push(q);
       taken.push({ x: q.x, y: q.y, w: 30, h: 28 });
-      put({ lat: c.lat, lon: c.lng }, `<button class="sign ${esc(w.colour)}" aria-label="${esc(w.title)}">${icon(w.code === 'trafficWeather' ? 'car' : 'alert')}</button>`)
+      put(place(q), `<button class="sign ${esc(w.colour)}" aria-label="${esc(w.title)}">${icon(w.code === 'trafficWeather' ? 'car' : 'alert')}</button>`)
         .bindPopup(`<b>${dayName(w.from, 'short')} ${clock(w.from)} – ${dayName(w.to, 'short')} ${clock(w.to)}</b><br>${esc(w.text)}`, POPUP);
     }
   }
@@ -305,20 +360,26 @@ function markers(all) {
   const cones = () => {
     for (const w of d.works) {
       const q = at(w);
-      if (!w.shut && (w.minutes < 1 || !clear(q, 22, 22))) continue;
-      taken.push({ x: q.x, y: q.y, w: 24, h: 24 });
-      put(w, `<button class="cone${w.shut ? ' shut' : ''}" aria-label="${esc(siteName(w.site))}">${icon(w.shut ? 'alert' : 'cone')}</button>`).bindPopup(siteText(w), POPUP);
+      if (!w.shut && w.minutes < 1) continue;
+      // A closure sits on the road it blocks; other works stand beside it.
+      const b = w.shut ? { x: q.x, y: q.y, w: 28, h: 28 } : beside(q, 22, 22, { reach: 40 });
+      if (!b) continue;
+      if (!w.shut) lead(w, q, b);
+      taken.push(b);
+      put(place(b), `<button class="cone${w.shut ? ' shut' : ''}" aria-label="${esc(siteName(w.site))}">${icon(w.shut ? 'alert' : 'cone')}</button>`).bindPopup(siteText(w), POPUP);
     }
   };
   let coned = false;
   for (const { s } of order) {
     if (!coned && !s.level) { cones(); coned = true; } // after trouble, before fair weather
     if (s.level === null || named.has(s.p.name)) continue;
-    const q = at(s.p); const w = Math.max(56, s.p.name.length * 6.2);
-    if (!clear(q, w + 6, 36)) continue;
+    const q = at(s.p); const apart = s.level >= 2 ? 40 : 74;
+    if (said.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < apart)) continue;
+    const b = beside(q, ...pinSize(s));
+    if (!b) continue;
+    said.push(q);
     named.add(s.p.name);
-    taken.push({ x: q.x, y: q.y, w, h: 34 });
-    pin(s);
+    pin(s, b);
   }
   if (!coned) cones();
 }

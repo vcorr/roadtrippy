@@ -23,8 +23,10 @@ test('dry but freezing after a wet night is flagged', () => {
   assert.equal(one([-1, 0, 3, 5, 3]).level, 0);
 });
 test('no forecast is never shown as good', () => assert.equal(one(null).level, null));
-test('fog is graded by class; the short-range model adds one step at most', () => {
-  assert.deepEqual([0, 1, 2].map((f) => one([3, 0, 3, 5, 3, f]).level), [0, 1, 2]);
+test('fog asks for care and never more; the short-range model overrules the fog class', () => {
+  assert.deepEqual([0, 1, 2].map((f) => one([3, 0, 3, 5, 3, f]).level), [0, 0, 1]);
+  const seen = (vis) => grade(make([]), { ...pt(0, Array(7).fill([3, 0, 3, 5, 3, 2])), m: Array(7).fill([vis, 0]) }, DAY).level;
+  assert.deepEqual([200, 1900, 5000].map(seen), [1, 1, 0]);
   const p = { ...pt(0, Array(7).fill(DRY)), m: Array(7).fill([250, 0.6]) };
   const g = grade(make([]), p, DAY);
   assert.deepEqual([g.level, g.word, g.disputed], [1, 'Fog possible', true]);
@@ -80,11 +82,11 @@ test('all places are judged on one forecast, even while FMI is changing it', asy
 });
 test('trips past the end of the forecast are not recommended', () => assert.deepEqual(recommend(make([{ hours: 4, points: [pt(0, []), pt(4, [])] }])), []));
 test('the verdict is for the drive: a brief bad patch is not a poor drive, twenty minutes is', () => {
-  const foggy = (from, to) => ({ hours: 6, points: Array.from({ length: 25 }, (_, i) => pt(i / 4, i >= from && i <= to ? calm().map(() => [3, 0, 3, 5, 3, 2]) : calm())) });
+  const wet = (from, to) => ({ hours: 6, points: Array.from({ length: 25 }, (_, i) => pt(i / 4, i >= from && i <= to ? calm().map(() => [5, 5, 3, 5, 33]) : calm())) });
   const v = (r) => drive(make([r]), 0, DAY + 9 * HOUR).verdict;
-  assert.deepEqual([v(foggy(4, 4)), v(foggy(4, 5)), v(foggy(30, 30))], [1, 2, 0]);
-  const hop = { hours: 0.3, points: [0, 0.1, 0.2, 0.3].map((h) => pt(h, calm().map(() => [3, 0, 3, 5, 3, 2]))) };
-  assert.equal(v(hop), 2); // short, but foggy all the way
+  assert.deepEqual([v(wet(4, 4)), v(wet(4, 5)), v(wet(30, 30))], [1, 2, 0]);
+  const hop = { hours: 0.3, points: [0, 0.1, 0.2, 0.3].map((h) => pt(h, calm().map(() => [5, 5, 3, 5, 33]))) };
+  assert.equal(v(hop), 2); // short, but heavy rain all the way
 });
 test('troubles are merged and placed', () => {
   const t = troubles(drive(make([A()]), 0, DAY + 9 * HOUR));

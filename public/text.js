@@ -19,7 +19,7 @@ const FI_WORDS = {
   'Heavy snow': 'Sakeaa lumisadetta', 'Light snow': 'Heikkoa lumisadetta', 'Blowing snow': 'Tuiskuavaa lunta', 'Light sleet': 'Heikkoa räntää',
   'Freezing rain': 'Jäätävää sadetta', 'Rain near freezing': 'Sadetta nollan tuntumassa', 'Heavy rain': 'Rankkaa sadetta', 'Light rain': 'Heikkoa sadetta',
   'Possible ice or slush': 'Mahdollisesti jäätä tai sohjoa', 'Storm gusts': 'Myrskypuuskia', 'Strong gusts': 'Voimakkaita puuskia', Gusty: 'Puuskaista',
-  'Very poor road surface': 'Erittäin huono tienpinta', 'Poor road surface': 'Huono tienpinta', 'Dense fog': 'Tiheää sumua', 'Fog possible': 'Mahdollisesti sumua',
+  'Very poor road surface': 'Erittäin huono tienpinta', 'Poor road surface': 'Huono tienpinta', 'Fog possible': 'Mahdollisesti sumua',
   'Yellow warning area': 'Keltainen varoitusalue', 'Orange warning area': 'Oranssi varoitusalue', 'Red warning area': 'Punainen varoitusalue',
   'Slippery road warning': 'Huono ajokeli -varoitus', 'FMI warning': 'Ilmatieteen laitoksen varoitus', 'No forecast': 'Ei ennustetta',
 };

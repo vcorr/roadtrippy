@@ -40,6 +40,13 @@ export function kindOf(sym) {
   return sym === 1 ? 'clear' : sym === 2 ? 'partly cloudy' : 'cloudy';
 }
 
+/**
+ * Whether fog is likely enough to mention: the short-range model's visibility where it reaches, FMI's fog class
+ * beyond. Neither is ever worth more than "take care". Against 98 stations on one foggy December morning, the
+ * densest fog class came with visibility under 1 km in 6 hours of 173.
+ */
+export const misty = (vis, fog) => (vis != null ? vis < 2000 : fog >= 2);
+
 export const LEVELS = ['Good', 'Take care', 'Poor', 'Avoid'];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -92,14 +99,10 @@ export function grade(plan, p, ms) {
       if (near[1] === 1) raise(2, 'Poor road surface');
     }
   }
-  // Fog class from the same ten-day forecast, so near and far days are judged alike.
-  if (fog >= 2) raise(2, 'Dense fog');
-  else if (fog >= 1) raise(1, 'Fog');
-
   // MEPS reaches only about 60 h, so it may add caution but never more than one step:
   // otherwise a day would look better merely for being further away.
   const [vis, mm2] = p.m?.[i] ?? [];
-  if (vis != null && vis < 1000) raise(1, 'Fog possible');
+  if (misty(vis, fog)) raise(1, 'Fog possible');
   const disputed = mm2 != null && Math.abs(mm2 - mm) >= 0.3 && Math.min(mm, mm2) < 0.1;
   const warnings = (p.warn ?? []).filter((k) => ms >= plan.warnings[k].from && ms <= plan.warnings[k].to);
   for (const k of warnings) raise({ yellow: 1, orange: 2, red: 3 }[plan.warnings[k].colour] ?? 1, `${cap(plan.warnings[k].colour)} warning area`);

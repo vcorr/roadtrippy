@@ -194,3 +194,10 @@ svg .warn.tint{stroke:none}svg .warn.edge{fill:none;stroke:light-dark(#b89c00,#a
 .calm{position:relative;transform:translate(-50%,-50%);width:max-content;font-size:12px;font-weight:700;color:var(--ink);cursor:pointer}.calm span{text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg)}.calm::after{content:"";position:absolute;inset:-8px -6px}
 .calm.dusk>span{text-shadow:0 0 3px #0b1526,0 0 3px #0b1526,0 0 3px #0b1526}
 #infotext h3{font-size:14px;margin:14px 0 4px}
+
+/* Stops on the way. */
+#rest{position:relative;border:0;background:none;padding:0;min-height:24px;color:var(--ink);font-size:13px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--soft)}#rest::after{content:"";position:absolute;inset:-5px 0}
+#halt{width:300px;padding:16px 18px}#halt h2{font-size:17px;margin:0 0 10px}#halt label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 8px;font-size:14px}
+#halt select{font:inherit;font-size:16px;height:40px;width:170px;padding:0 8px;border:1px solid var(--soft);border-radius:9px;background:var(--bg);color:var(--ink)}#halt p{font-size:12px;color:var(--soft);margin:4px 0 10px}
+#done{display:block;margin-left:auto;height:36px;padding:0 18px;border:0;border-radius:9px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px}
+.here{min-height:32px;color:var(--ink);font-weight:700}

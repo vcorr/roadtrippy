@@ -138,19 +138,44 @@ export function passing(work, ms) {
 const PER_HOUR_LOST = 2;
 const CLOSED = 20;
 
+/** Towns a road passes between its ends, in order. */
+export const townsOn = (route) => {
+  const ends = [route.points[0].name, route.points.at(-1).name];
+  return [...new Set(route.points.map((p) => p.name))].filter((n) => n && !ends.includes(n));
+};
+/**
+ * The stops on a road: [{ h, hours }], h being hours of driving before the stop. The traveller's own choice is
+ * plan.rest = { place, hours }, where a missing place means halfway. Without one, half an hour after every two and
+ * a half: a guess, the same for every road of a trip so that none looks quicker for having skipped a rest.
+ */
+export function pauses(plan, r) {
+  const route = plan.routes[r]; const { place, hours } = plan.rest ?? {};
+  if (hours != null) {
+    const there = place ? route.points.filter((p) => p.name === place) : [];
+    return hours ? [{ h: there.length ? there[Math.floor(there.length / 2)].h : route.hours / 2, hours }] : [];
+  }
+  const n = Math.floor((Math.min(...plan.routes.map((x) => x.hours)) - 0.01) / 2.5);
+  return Array.from({ length: Math.max(0, n) }, (_, k) => ({ h: (route.hours * (k + 1)) / (n + 1), hours: 0.5 }));
+}
+/** Hours since leaving, stops included, on reaching the spot that is h hours of driving away. */
+export const elapsed = (stops, h) => stops.reduce((t, s) => (s.h < h ? t + s.hours : t), h);
+
 /** Drive one route leaving at a given time. */
 export function drive(plan, r, depart) {
   const route = plan.routes[r];
-  // A quarter of an hour's rest for every two hours: a guess, so it is shown beside the arrival, not in it.
-  const breaks = Math.floor((route.hours - 0.01) / 2) / 4;
+  const rests = pauses(plan, r);
+  const breaks = rests.reduce((t, s) => t + s.hours, 0);
+  // A road that misses the town chosen for the stop can be looked at, but is not advised.
+  const off = !!plan.rest?.place && plan.routes.some((x) => townsOn(x).includes(plan.rest.place)) && !townsOn(route).includes(plan.rest.place);
   let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0; let night = 0;
   const { h: h0, min: m0 } = localParts(depart);
   const hoursAt = [0, 0, 0, 0];
   const stops = route.points.map((p, i, all) => {
-    const ms = depart + p.h * HOUR;
+    const after = elapsed(rests, p.h);
+    const ms = depart + after * HOUR;
     const g = grade(plan, p, ms);
     const dt = ((all[i + 1]?.h ?? p.h) - (all[i - 1]?.h ?? p.h)) / 2;
-    const clockHour = (h0 + m0 / 60 + p.h * (1 + breaks / route.hours)) % 24; // lateness does count the rests
+    const clockHour = (h0 + m0 / 60 + after) % 24;
     if (clockHour >= 23 || clockHour < 5) night += dt;
     if (g.level !== null) {
       known += dt; risk += COST[g.level] * dt; hoursAt[g.level] += dt;
@@ -162,19 +187,20 @@ export function drive(plan, r, depart) {
   });
   let lost = 0; let closed = false; const works = [];
   for (const w of route.works ?? []) {
-    const s = passing(plan.works[w.k], depart + w.h * HOUR);
+    const ms = depart + elapsed(rests, w.h) * HOUR;
+    const s = passing(plan.works[w.k], ms);
     if (!s) continue;
     // A street closed near either end has a way round; on the open road it may not.
     const shut = s.closed && !w.end;
     if (shut) { closed = true; worst = 3; }
     lost += s.minutes;
-    works.push({ ...w, ...s, shut, ms: depart + w.h * HOUR, site: plan.works[w.k] });
+    works.push({ ...w, ...s, shut, ms, site: plan.works[w.k] });
   }
   // The verdict is for the drive, not its worst minute: twenty bad minutes, or a tenth of a short hop, make it poor.
   const share = route.hours / 10;
   const verdict = closed || hoursAt[3] > 0 ? 3 : hoursAt[2] >= Math.min(1 / 3, share) ? 2 : hoursAt[2] > 0 || hoursAt[1] >= share ? 1 : 0;
   const covered = route.hours ? known / route.hours : 0;
-  return { r, depart, arrive: depart + route.hours * HOUR, stops, breaks, verdict, risk, worst, dark, night, disputed, covered, hoursAt, works, lost, closed, score: risk + (closed ? CLOSED : 0) + PER_HOUR_LOST * lost / 60 + PER_HOUR * route.hours + PER_DARK_HOUR * dark + PER_NIGHT_HOUR * night };
+  return { r, depart, arrive: depart + (route.hours + breaks) * HOUR, stops, rests, breaks, off, verdict, risk, worst, dark, night, disputed, covered, hoursAt, works, lost, closed, score: risk + (closed ? CLOSED : 0) + PER_HOUR_LOST * lost / 60 + PER_HOUR * route.hours + PER_DARK_HOUR * dark + PER_NIGHT_HOUR * night };
 }
 
 /** Consecutive points sharing the same trouble, for plain-language summaries. */
@@ -189,11 +215,11 @@ export function troubles(d) {
 }
 
 // Scores this close are as good as equal: five minutes of "take care" for each hour of driving.
-export const same = (d) => (d.arrive - d.depart) / HOUR / 12;
+export const same = (d) => ((d.arrive - d.depart) / HOUR - (d.breaks ?? 0)) / 12;
 
 /** Which road to take at one departure. Near-equal roads count as a tie, and the quickest wins it. */
 export function bestRoad(drives) {
-  const known = drives.filter((d) => d.covered >= 0.95);
+  const known = drives.filter((d) => d.covered >= 0.95 && !d.off);
   if (!known.length) return null;
   const top = Math.min(...known.map((d) => d.score));
   const close = known.filter((d) => d.score - top < same(d));
@@ -205,13 +231,13 @@ export function bestRoad(drives) {
 export const hourly = (plan) => plan.trip.days.map((day) => Array.from({ length: 24 }, (_, h) => day + h * HOUR)
   .map((t) => (t < plan.now ? null : bestRoad(plan.routes.map((_, r) => drive(plan, r, t))))));
 
-/** The best drive of each day, best day first. Between near-equal hours, the one with most daylight. */
+/** The best drive of each day, best day first. Between near-equal hours, the better verdict, then the most daylight. */
 export function recommend(plan, hours = hourly(plan)) {
   return plan.trip.days.map((day, i) => {
     // In the evening, whatever is left of today.
     const last = day + plan.trip.hours[1] * HOUR < plan.now ? 23 : plan.trip.hours[1];
     const ds = hours[i].slice(plan.trip.hours[0], last + 1).filter(Boolean).sort((a, b) => a.score - b.score || a.depart - b.depart);
-    return ds.length ? ds.filter((d) => d.score - ds[0].score < same(d)).reduce((a, b) => (b.dark < a.dark - 0.1 ? b : a)) : null;
+    return ds.length ? ds.filter((d) => d.score - ds[0].score < same(d)).reduce((a, b) => (b.verdict < a.verdict || (b.verdict === a.verdict && b.dark < a.dark - 0.1) ? b : a)) : null;
   }).filter(Boolean).sort((a, b) => a.score - b.score);
 }
 

@@ -1,5 +1,5 @@
 /* global L */
-import { HOUR, TZ, bestRoad, clock, dayKey, dayName as nameDay, drive, kindOf, hourly, recommend, suggest, same, sunHeight, whyBetter } from './core.js';
+import { HOUR, TZ, bestRoad, elapsed, townsOn, clock, dayKey, dayName as nameDay, drive, kindOf, localParts, hourly, recommend, suggest, same, sunHeight, whyBetter } from './core.js';
 import { PLACES } from './places.js';
 import { TEXT } from './text.js';
 
@@ -36,6 +36,7 @@ const ICON = {
   ice: '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',
   wind: '<path d="M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7"/>',
   car: '<path d="M5 10l1.800-4.500h10.400L19 10M4 10h16v4.500H4zM7 12.300h.01M17 12.300h.01M7 17c2 1-2 2.500 0 4.500M17 17c2 1-2 2.500 0 4.500"/>',
+  cup: '<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8.500 3v2.500M12.500 3v2.500"/>',
   cone: '<path d="M10.500 4h3l4 14h-11zM9 10h6M7.800 14h8.400M4 19.500h16"/>',
   alert: '<path d="M12 4 3 20h18zM12 10v4M12 17h.01"/>',
 };
@@ -93,6 +94,9 @@ let anchor; // the day asked for: the cards start from the one before it
 const soonest = () => Math.ceil(plan.now / HALF) * HALF;
 function show(p) {
   plan = p;
+  // The stop chosen for the last trip holds if this one passes the same town.
+  try { p.rest = JSON.parse(store.get('rest')); } catch { p.rest = null; }
+  if (p.rest?.place && !p.routes.some((r) => townsOn(r).includes(p.rest.place))) p.rest = null;
   hours = hourly(p);
   picks = recommend(p, hours);
   $('result').hidden = false;
@@ -238,23 +242,25 @@ function render() {
     const rival = now.r !== best.r ? all[now.r] : all.filter((x) => x.r !== best.r && x.covered >= 0.95).sort((x, y) => x.score - y.score)[0];
     const why = rival && whyBetter(best, rival);
     const reason = !why ? '' : why.kind === 'closed' ? T.shutElsewhere : why.kind === 'milder' ? T.milder : why.kind === 'quicker' ? T.quicker(dur(why.hours)) : T.less(dur(why.hours), why.kind);
-    if (now.r !== best.r) road = `<button class="switch road-is">${T.switchTo(via(best.r), reason || (mine >= 0.25 ? T.quicker(dur(mine)) : best.tie ? T.alike : T.better))}</button>`;
+    if (now.r !== best.r) road = `<button class="switch road-is">${T.switchTo(via(best.r), all[now.r].off ? T.yourStop : reason || (mine >= 0.25 ? T.quicker(dur(mine)) : best.tie ? T.alike : T.better))}</button>`;
+    else if (all.some((x) => x.off)) road = `<span class="bit road-is">${T.forStop(via(now.r))}</span>`;
     else if (best.tie && next < 0.25) road = `<span class="bit road-is">${T.same(plan.routes.length)}</span>`;
     else road = `<span class="bit road-is">${T.best}: ${via(now.r)}${reason ? `, ${reason}` : next >= 0.25 ? `, ${T.quicker(dur(next))}` : ''}</span>`;
   }
   const least = picks[0] && d.depart === picks[0].depart && now.r === picks[0].r && d.verdict >= 2 ? `<span class="bit">${T.least}</span>` : '';
-  const rests = d.breaks ? `<span class="bit">${T.breaks(clock(d.arrive + d.breaks * HOUR))}</span>` : '';
-  const rest = `${rests}${dim}${signs}${bits}${shut ? '' : cones}${again}`;
+  const rests = `<button class="bit" id="rest">${icon('cup')}${plan.rest?.place && plan.rest.hours && !d.off ? T.stopAt(esc(plan.rest.place), dur(d.breaks)) : T.breaks(d.breaks ? dur(d.breaks) : '')}</button>`;
+  const quiet = !d.breaks && !plan.rest; // a short hop needs no word about stops
+  const rest = `${quiet ? rests : ''}${dim}${signs}${bits}${shut ? '' : cones}${again}`;
   // One better departure, if there is one, takes the place of saying that the roads are alike.
   tip = ok && !road.includes('switch') ? suggest(d, { hours: hours[day] ?? [], picks, leaving: d.depart === soonest() }) : null;
   const to = tip?.to; const level = to && T.levels[to.verdict];
-  const hint = tip ? `<button id="tip">${tip.kind === 'best' ? T.bestAt(clock(to.depart)) : tip.kind === 'wait' ? T.wait(dayName(to.depart, 'short'), clock(to.depart), level) : T.late(clock(to.depart), level, to.dark > d.dark + 0.5, clock(to.arrive))}</button>` : '';
+  const hint = tip ? `<button id="tip">${tip.kind === 'best' ? T.bestAt(clock(to.depart)) : tip.kind === 'wait' ? T.wait(weekday(to.depart), clock(to.depart), level) : T.late(clock(to.depart), level, to.dark > d.dark + 0.5, clock(to.arrive))}</button>` : '';
   if (hint && best?.tie) road = '';
   // Only the warnings this drive runs into; the rest are behind the line of sources.
   const met = metBy(d).length;
   const line = (...x) => (x.join('') ? `<span class="what">${x.join('')}</span>` : '');
   const side = `<span id="side">${met ? `<button id="more" aria-label="${T.warnings(met)}" title="${T.warningsTitle}"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3zM12 10v4.5M12 17v.6"/></svg>${met}</button>` : ''}<button id="change" aria-label="${T.change}" title="${T.change}"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></span>`;
-  $('now').innerHTML = `<strong>${dayName(d.depart, 'short')} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span>${side}${ok ? line(road, hint, hint ? '' : least)
+  $('now').innerHTML = `<strong>${weekday(d.depart)} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span>${side}${ok ? line(road, hint, hint ? '' : least, quiet ? '' : rests)
     + line(shut ? cones : '', say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : '', early && spot ? `<span class="bit">${T.tentative}</span>` : '', rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : '')
     + (open ? line(rest) : '') : ''}`;
 
@@ -285,7 +291,7 @@ function render() {
   L.polyline(plan.routes[now.r].points.flatMap((p) => p.line), { className: 'hit', weight: 26, pane: 'tap' }).on('click', (e) => {
     const far = (p) => (p.lat - e.latlng.lat) ** 2 + ((p.lon - e.latlng.lng) * 0.45) ** 2;
     const s = d.stops.reduce((a, b) => (far(b.p) < far(a.p) ? b : a));
-    L.popup(POPUP).setLatLng([s.p.lat, s.p.lon]).setContent(stopText(s)).openOn(map);
+    L.popup(POPUP).setLatLng([s.p.lat, s.p.lon]).setContent(stopText(s) + (townsOn(plan.routes[now.r]).includes(s.p.name) ? `<br><button class="link here" data-town="${esc(s.p.name)}">${T.stopHere}</button>` : '')).openOn(map);
   }).addTo(lines);
   paintSky();
   paintWarnings();
@@ -383,6 +389,11 @@ function markers(all) {
     taken.push({ x: q.x, y: q.y, w: 20, h: 20 }, { x: q.x + (k * (w + 14)) / 2, y: q.y + dy, w: w - 6, h: 20 });
   }
   // Where all is well, a temperature will do.
+  if (plan.rest?.place && plan.rest.hours && !d.off) {
+    const s = d.stops.find((x) => x.p.h === d.rests[0].h);
+    const q = at(s.p); const b = beside(q, 24, 24, { must: true, reach: 60 });
+    if (b) { lead(s.p, q, b); taken.push(b); put(place(b), `<button class="cone" aria-label="${esc(T.stopAt(plan.rest.place, dur(d.breaks)))}">${icon('cup')}</button>`, { zIndexOffset: 550 }).on('click', halt); }
+  }
   const pinSize = (s) => (s.level ? [Math.max(56, s.p.name.length * 6.2), 34] : [36, 18]);
   const pin = (s, b) => (lead(s.p, at(s.p), b), taken.push(b), put(place(b), s.level ? `<div class="pin ${cls(s.level)}${dusky(place(b))}"><b title="${esc(T.word(s.word))}">${icon(iconFor(s))}${deg(s.temp)}</b><span>${esc(s.p.name)}</span></div>` : `<div class="calm${dusky(place(b))}"><span title="${esc(s.p.name)}">${deg(s.temp)}</span></div>`))
     .bindPopup(stopText(s), POPUP);
@@ -491,7 +502,7 @@ function paintSky() {
   if (sky) { sky.remove(); sky = null; }
   const c = document.createElement('canvas'); c.width = DUSK.W; c.height = DUSK.H;
   const x = c.getContext('2d'); const img = x.createImageData(DUSK.W, DUSK.H);
-  shade = passingHours(now.r).map(({ lat, lon, h }) => Math.max(0, Math.min(1, (-sunHeight(now.depart + h * HOUR, lat, lon) - 2) / 4))); // full at 6° below the horizon, where the drive counts as dark
+  shade = passingHours(now.r).map(({ lat, lon, h }) => Math.max(0, Math.min(1, (-sunHeight(now.depart + elapsed(d.rests, h) * HOUR, lat, lon) - 2) / 4))); // full at 6° below the horizon, where the drive counts as dark
   shade.forEach((gone, i) => {
     // By day a dark page is lifted, by night a light one is dimmed.
     const [rgb, a] = isDark() ? (gone < 0.5 ? [[150, 175, 205], 0.3 * (1 - 2 * gone)] : [[0, 2, 8], 0.55 * (2 * gone - 1)]) : [[14, 24, 54], 0.84 * gone];
@@ -507,7 +518,7 @@ function weather() {
   return (f?.points ?? []).map((g) => {
     let best = Infinity; let h = 0;
     for (const p of route) { const q = (p.lat - g.lat) ** 2 + ((p.lon - g.lon) * 0.45) ** 2; if (q < best) { best = q; h = p.h; } }
-    const w = g.w[Math.round((now.depart + h * HOUR - plan.start) / HOUR)];
+    const w = g.w[Math.round((now.depart + elapsed(d.rests, h) * HOUR - plan.start) / HOUR)];
     if (!w || w[1] == null) return null;
     const kind = kindOf(w[1]); const mm = w[0] ?? 0;
     if (['rain', 'thunder', 'sleet', 'snow'].includes(kind)) return { ...g, kind, much: mm >= 1.5 ? 3 : mm >= 0.5 ? 2 : 1 };
@@ -533,6 +544,38 @@ function goto(k) {
   now = { r: x?.r ?? now.r, depart: x?.depart ?? Math.max(ticks[18], soonest()), auto: true };
   map.closePopup(); bars(); render(); settle();
 }
+
+/** The stop: where, and for how long. Every hour and every day is worked out again with it. */
+function setRest(rest) {
+  plan.rest = rest; store.set(JSON.stringify(rest), 'rest');
+  hours = hourly(plan); picks = recommend(plan, hours);
+  now.auto = true;
+  const left = $('picks').scrollLeft;
+  tabs(); map.closePopup(); bars(); render(); settle();
+  $('picks').scrollLeft = left;
+}
+function halt() {
+  const { place, hours: long } = plan.rest ?? {};
+  const option = (v, name, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(name)}</option>`;
+  // Towns in the order they come, the best road's first.
+  const towns = [...new Set([plan.routes[now.r], ...plan.routes].flatMap(townsOn))];
+  $('halt').querySelector('h2').textContent = T.stop;
+  const [a, b] = $('halt').querySelectorAll('label span'); a.textContent = T.place; b.textContent = T.length;
+  $('halt').querySelector('p').textContent = T.restNote; $('done').textContent = T.close;
+  $('where').innerHTML = option('', T.along, !place) + towns.map((n) => option(n, n, n === place)).join('');
+  $('long').innerHTML = option('auto', T.auto, long == null) + option('0', T.nothing, long === 0) + [0.25, 0.5, 0.75, 1, 1.5, 2, 3].map((h) => option(String(h), dur(h), h === long)).join('');
+  if (!$('halt').open) $('halt').showModal();
+}
+$('done').addEventListener('click', () => $('halt').close());
+$('where').addEventListener('change', () => { const place = $('where').value; setRest(place ? { place, hours: plan.rest?.hours || 1 } : plan.rest?.hours ? { hours: plan.rest.hours } : null); halt(); });
+$('long').addEventListener('change', () => { const v = $('long').value; setRest(v === 'auto' ? null : { ...(+v && plan.rest?.place && { place: plan.rest.place }), hours: +v }); halt(); });
+$('map').addEventListener('click', (e) => { const b = e.target.closest('.here'); if (b) setRest({ place: b.dataset.town, hours: plan.rest?.hours || 1 }); });
+
+/** A short day name, with the date once the same weekday has already come round. */
+const weekday = (ms) => {
+  const p = localParts(ms);
+  return dayName(ms, 'short') + (ms - plan.trip.days[0] >= 7 * 24 * HOUR ? (lang === 'fi' ? ` ${p.d}.${p.m}.` : ` ${p.d}/${p.m}`) : '');
+};
 
 /** Go to one particular departure. */
 function goAt(x) {
@@ -615,6 +658,7 @@ $('slider').addEventListener('change', () => requestAnimationFrame(settle)); // 
 $('picks').addEventListener('click', (e) => { const b = e.target.closest('.pick'); if (b) goto(b.dataset.day); });
 $('now').addEventListener('click', (e) => { if (e.target.closest('#facts')) { open = !open; render(); if (!moved) { fit(); render(); } $('facts')?.focus(); }
   if (e.target.closest('#change')) search(true);
+  if (e.target.closest('#rest')) halt();
   if (e.target.closest('#more')) { about(); $('info').showModal(); }
   if (e.target.closest('#spot')) worstPin?.openPopup();
   if (e.target.closest('#tip')) goAt(tip.to); else if (e.target.closest('.switch')) { now.auto = true; bars(); render(); document.querySelector('.via.on')?.focus({ preventScroll: true }); } });

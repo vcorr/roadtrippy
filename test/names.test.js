@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeName } from '../lib/names.js';
 import { coming, where } from '../lib/plan.js';
-import { HOUR, localParts, recommend, suggest, zoned } from '../public/core.js';
+import { HOUR, bestRoad, drive, localParts, recommend, suggest, zoned } from '../public/core.js';
 
 test('Finnish endings are understood, and other names left alone', () => {
   const want = { Tampereelta: 'Tampere', Kajaaniin: 'Kajaani', helsingistä: 'Helsinki', Ouluun: 'Oulu', Turusta: 'Turku', Lahteen: 'Lahti', Rovaniemelle: 'Rovaniemi', Poriin: 'Pori', Jyväskylään: 'Jyväskylä', tampere: 'Tampere', '  Kuopio ': 'Kuopio', 'Kauppakatu 3, Tampere': 'Kauppakatu 3, Tampere', Nuorgam: 'Nuorgam', '': '' };
@@ -41,4 +41,24 @@ test('one better departure is named: today first, then a late one, then the soon
   const smoother = go(day(0, 10), 2, 5);
   assert.deepEqual(ask({ picks: [smoother] }), { kind: 'best', to: smoother });
   assert.equal(suggest(go(day(0, 8), 0, 4), { hours: [], picks: [go(day(0, 9), 0, 2)], leaving: true }), null); // good enough already
+});
+test('a stop delays what comes after it, and picks the road that passes it', () => {
+  const day = zoned(2026, 12, 28, 0); const at = (h, name) => ({ lat: 62, lon: 25, h, km: h * 80, name, w: Array(60).fill([3, 0, 3, 5, 3]) });
+  const road = (mid) => ({ hours: 6, points: [at(0, 'A'), at(2, 'Shared'), at(4, mid), at(6, 'B')] });
+  const plan = { now: day, start: day - 6 * HOUR, warnings: [], trip: { days: [day], hours: [6, 18] }, routes: [road('West'), road('Kuopio')] };
+  const go = (rest, r = 1) => drive({ ...plan, rest }, r, day + 10 * HOUR);
+  const hours = (d) => d.stops.map((s) => (s.ms - d.depart) / HOUR);
+  assert.deepEqual([go(null).breaks, (go(null).arrive - go(null).depart) / HOUR], [1, 7]); // two halves
+  const lunch = go({ place: 'Kuopio', hours: 1.5 });
+  assert.deepEqual(hours(lunch), [0, 2, 4, 7.5]);
+  assert.deepEqual([lunch.off, go({ place: 'Kuopio', hours: 1.5 }, 0).off, go({ place: 'Shared', hours: 1 }, 0).off], [false, true, false]);
+  assert.equal(bestRoad([0, 1].map((r) => go({ place: 'Kuopio', hours: 1 }, r))).r, 1);
+  assert.equal(go({ hours: 0 }).breaks, 0);
+});
+test('daylight never wins over a better verdict', () => {
+  const day = zoned(2026, 12, 28, 0); const none = Array(24).fill(null);
+  const at = (h, verdict, score, dark) => ({ depart: day + h * HOUR, arrive: day + (h + 6) * HOUR, verdict, score, dark });
+  const best = (a, b) => recommend({ now: day, trip: { days: [day], hours: [6, 18] } }, [none.with(7, a).with(8, b)])[0];
+  assert.equal(best(at(7, 0, 2.5, 1.7), at(8, 1, 2.6, 0.6)).verdict, 0);
+  assert.equal(localParts(best(at(7, 0, 2.5, 1.7), at(8, 0, 2.6, 0.6)).depart).h, 8);
 });

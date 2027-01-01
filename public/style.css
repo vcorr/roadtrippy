@@ -204,3 +204,9 @@ svg .warn.tint{stroke:none}svg .warn.edge{fill:none;stroke:light-dark(#b89c00,#a
 
 /* Hours that rest on the last known road surface, not on a forecast of it. */
 #bars .blind{opacity:.5}#bars .star{background:none}
+
+/* The verdict in its two halves, the road's leading to Fintraffic's own map. */
+.part{font-size:13px;color:var(--ink);white-space:nowrap;text-decoration:none}.part i{display:inline-block;width:8px;height:8px;margin-right:3px;border-radius:50%;background:var(--c)}
+a.part{position:relative;white-space:normal}a.part::after{content:"";position:absolute;inset:-5px 0}a.part .part{text-decoration:underline dotted;text-underline-offset:3px;white-space:normal}
+#now strong{flex:1 1 0;min-width:0;line-height:1.2}#now strong span{display:inline-block}
+@media(max-width:379px){#now strong{font-size:15.5px}#more,#change{padding:0 5px}#now .what{column-gap:8px}}

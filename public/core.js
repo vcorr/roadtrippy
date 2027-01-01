@@ -63,7 +63,9 @@ export function grade(plan, p, ms, left = ms) {
   const kind = kindOf(sym);
   let level = 0;
   let word = cap(kind);
-  const raise = (l, w) => { if (l > level) { level = l; word = w; } };
+  let sky = 0; // what the weather and its warnings make of it, leaving out Fintraffic's word on the road itself
+  const pave = (l, w) => { if (l > level) { level = l; word = w; } };
+  const raise = (l, w) => { sky = Math.max(sky, l); pave(l, w); };
 
   if (kind === 'snow') {
     if (mm >= 1.5) raise(3, 'Heavy snow');
@@ -93,18 +95,20 @@ export function grade(plan, p, ms, left = ms) {
 
   // Fintraffic's own road-surface forecast, where it reaches (about 12 h). Where it stops, a bad road is taken to
   // stay bad for every drive that leaves that day: otherwise an hour would look better merely for having no forecast.
-  let blind = false;
+  let blind = false; let way = null; let state = null;
+  const sameDay = (t) => ms > t && ms - left < 24 * HOUR && dayKey(left) === dayKey(t);
   if (p.road?.length) {
     const near = p.road.reduce((a, b) => (Math.abs(b[0] - ms) < Math.abs(a[0] - ms) ? b : a));
-    if (Math.abs(near[0] - ms) <= 3 * HOUR) {
-      if (near[1] === 2) raise(3, 'Very poor road surface');
-      if (near[1] === 1) raise(2, 'Poor road surface');
-    } else if (near[1] && ms > near[0] && near === p.road.at(-1) && ms - left < 24 * HOUR && dayKey(left) === dayKey(near[0])) {
-      blind = true;
-      if (near[1] === 2) raise(3, 'Very poor road surface at last report');
-      else raise(2, 'Poor road surface at last report');
+    const covered = Math.abs(near[0] - ms) <= 3 * HOUR;
+    blind = !covered && near[1] > 0 && near === p.road.at(-1) && sameDay(near[0]);
+    if (covered || blind) {
+      way = [0, 2, 3][near[1]]; state = near[2] ?? null;
+      if (way) pave(way, `${way === 3 ? 'Very poor' : 'Poor'} road surface${blind ? ' at last report' : ''}`);
     }
   }
+  // Where the forecast leaves out this stretch but not the others, say so; near freezing that alone calls for care.
+  const bare = !p.road?.length && plan.roadsTo != null && (ms <= plan.roadsTo + 3 * HOUR || sameDay(plan.roadsTo));
+  if (bare && temp <= 2) pave(1, 'No road-surface data');
   // MEPS reaches only about 60 h, so it may add caution but never more than one step:
   // otherwise a day would look better merely for being further away.
   const [vis, mm2] = p.m?.[i] ?? [];
@@ -113,7 +117,7 @@ export function grade(plan, p, ms, left = ms) {
   const warnings = (p.warn ?? []).filter((k) => ms >= plan.warnings[k].from && ms <= plan.warnings[k].to);
   for (const k of warnings) raise({ yellow: 1, orange: 2, red: 3 }[plan.warnings[k].colour] ?? 1, `${cap(plan.warnings[k].colour)} warning area`);
 
-  return { level, word, sky: cap(kind), temp, mm, wind, gust, kind, vis, disputed, blind, warnings, dark: sunHeight(ms, p.lat, p.lon) < -6 };
+  return { level, word, sky, way, state, bare, temp, mm, wind, gust, kind, vis, disputed, blind, warnings, dark: sunHeight(ms, p.lat, p.lon) < -6 };
 }
 
 // Cost of one hour at each level. An "avoid" hour outweighs a whole wet day.
@@ -166,6 +170,9 @@ export function pauses(plan, r) {
 /** Hours since leaving, stops included, on reaching the spot that is h hours of driving away. */
 export const elapsed = (stops, h) => stops.reduce((t, s) => (s.h < h ? t + s.hours : t), h);
 
+/** The verdict is for the drive, not its worst minute: twenty bad minutes, or a tenth of a short hop, make it poor. */
+const judge = (at, hours) => (at[3] > 0 ? 3 : at[2] >= Math.min(1 / 3, hours / 10) ? 2 : at[2] > 0 || at[1] >= hours / 10 ? 1 : 0);
+
 /** Drive one route leaving at a given time. */
 export function drive(plan, r, depart) {
   const route = plan.routes[r];
@@ -173,9 +180,9 @@ export function drive(plan, r, depart) {
   const breaks = rests.reduce((t, s) => t + s.hours, 0);
   // A road that misses the town chosen for the stop can be looked at, but is not advised.
   const off = !!plan.rest?.place && plan.routes.some((x) => townsOn(x).includes(plan.rest.place)) && !townsOn(route).includes(plan.rest.place);
-  let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0; let night = 0; let blind = 0;
+  let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0; let night = 0; let blind = 0; let bare = 0;
   const { h: h0, min: m0 } = localParts(depart);
-  const hoursAt = [0, 0, 0, 0];
+  const hoursAt = [0, 0, 0, 0]; const skyAt = [0, 0, 0, 0]; const wayAt = [0, 0, 0, 0]; const states = [{}, {}, {}, {}];
   const stops = route.points.map((p, i, all) => {
     const after = elapsed(rests, p.h);
     const ms = depart + after * HOUR;
@@ -189,6 +196,9 @@ export function drive(plan, r, depart) {
       if (g.dark) dark += dt;
       if (g.disputed) disputed += dt;
       if (g.blind) blind += dt;
+      skyAt[g.sky] += dt;
+      if (g.bare) bare += dt;
+      if (g.way !== null) { wayAt[g.way] += dt; if (g.state) states[g.way][g.state] = (states[g.way][g.state] ?? 0) + dt; }
     }
     return { ...g, p, ms, dt };
   });
@@ -203,11 +213,13 @@ export function drive(plan, r, depart) {
     lost += s.minutes;
     works.push({ ...w, ...s, shut, ms, site: plan.works[w.k] });
   }
-  // The verdict is for the drive, not its worst minute: twenty bad minutes, or a tenth of a short hop, make it poor.
-  const share = route.hours / 10;
-  const verdict = closed || hoursAt[3] > 0 ? 3 : hoursAt[2] >= Math.min(1 / 3, share) ? 2 : hoursAt[2] > 0 || hoursAt[1] >= share ? 1 : 0;
+  const verdict = closed ? 3 : judge(hoursAt, route.hours);
+  // The same verdict in its two halves. The road has none where Fintraffic speaks for less than half the drive.
+  const told = wayAt.reduce((a, b) => a + b, 0);
+  const way = closed ? 3 : told && told >= known / 2 ? judge(wayAt, route.hours) : null;
+  const state = way && !closed ? Object.entries(states[wayAt.findLastIndex((h) => h > 0)]).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null : null;
   const covered = route.hours ? known / route.hours : 0;
-  return { r, depart, arrive: depart + (route.hours + breaks) * HOUR, stops, rests, breaks, off, verdict, risk, worst, dark, night, disputed, blind, covered, hoursAt, works, lost, closed, score: risk + (closed ? CLOSED : 0) + PER_HOUR_LOST * lost / 60 + PER_HOUR * route.hours + PER_DARK_HOUR * dark + PER_NIGHT_HOUR * night };
+  return { r, depart, arrive: depart + (route.hours + breaks) * HOUR, stops, rests, breaks, off, verdict, risk, worst, dark, night, disputed, blind, bare, sky: judge(skyAt, route.hours), way, state, covered, hoursAt, works, lost, closed, score: risk + (closed ? CLOSED : 0) + PER_HOUR_LOST * lost / 60 + PER_HOUR * route.hours + PER_DARK_HOUR * dark + PER_NIGHT_HOUR * night };
 }
 
 /** Consecutive points sharing the same trouble, for plain-language summaries. */
@@ -238,14 +250,14 @@ export function bestRoad(drives) {
 export const hourly = (plan) => plan.trip.days.map((day) => Array.from({ length: 24 }, (_, h) => day + h * HOUR)
   .map((t) => (t < plan.now ? null : bestRoad(plan.routes.map((_, r) => drive(plan, r, t))))));
 
-/** The best drive of each day, best day first. Between near-equal hours, the better verdict, then the most daylight. */
+/** The best drive of each day, best day first: the best verdict, then the lowest score, then among near-equals the most daylight. */
 export function recommend(plan, hours = hourly(plan)) {
   return plan.trip.days.map((day, i) => {
     // In the evening, whatever is left of today.
     const last = day + plan.trip.hours[1] * HOUR < plan.now ? 23 : plan.trip.hours[1];
-    const ds = hours[i].slice(plan.trip.hours[0], last + 1).filter(Boolean).sort((a, b) => a.score - b.score || a.depart - b.depart);
-    return ds.length ? ds.filter((d) => d.score - ds[0].score < same(d)).reduce((a, b) => (b.verdict < a.verdict || (b.verdict === a.verdict && b.dark < a.dark - 0.1) ? b : a)) : null;
-  }).filter(Boolean).sort((a, b) => a.score - b.score);
+    const ds = hours[i].slice(plan.trip.hours[0], last + 1).filter(Boolean).sort((a, b) => a.verdict - b.verdict || a.score - b.score || a.depart - b.depart);
+    return ds.length ? ds.filter((d) => d.verdict === ds[0].verdict && d.score - ds[0].score < same(d)).reduce((a, b) => (b.dark < a.dark - 0.1 ? b : a)) : null;
+  }).filter(Boolean).sort((a, b) => a.verdict - b.verdict || a.score - b.score);
 }
 
 /** Late, but not absurd: off after five in the morning, there by two at night. */
@@ -265,7 +277,7 @@ export function suggest(d, { hours, picks, leaving }) {
   return top && d.verdict && top.verdict === d.verdict && d.score - top.score > same(d) ? { kind: 'best', to: top } : null;
 }
 
-const KINDS = [['icy', /near freezing|Freezing rain/], ['rain', /[Rr]ain|Thunder/], ['snow', /[Ss]now/], ['sleet', /[Ss]leet/], ['ice', /ice or slush/], ['surface', /road surface/], ['fog', /[Ff]og/], ['wind', /[Gg]ust/], ['warning', /warning area/]];
+const KINDS = [['icy', /near freezing|Freezing rain/], ['rain', /[Rr]ain|Thunder/], ['snow', /[Ss]now/], ['sleet', /[Ss]leet/], ['ice', /ice or slush/], ['surface', /road surface/], ['unknown', /road-surface data/], ['fog', /[Ff]og/], ['wind', /[Gg]ust/], ['warning', /warning area/]];
 /**
  * The main reason one drive beats another: { kind, hours }, or { kind } alone when the trouble is
  * milder rather than shorter. Null when nothing stands out, as between near-equals.

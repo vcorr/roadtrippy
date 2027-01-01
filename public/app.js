@@ -41,12 +41,15 @@ const ICON = {
   alert: '<path d="M12 4 3 20h18zM12 10v4M12 17h.01"/>',
 };
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
+/** Fintraffic's own map of the same road-surface forecast. */
+const ROADS = 'https://liikennetilanne.fintraffic.fi/tie/saa_ja_keliolosuhteet/';
 const SLIPPERY = 'Slippery road warning';
 const warnName = (w) => (w.code === 'trafficWeather' ? SLIPPERY : 'FMI warning');
 /** The picture for a graded point: what matters most there. */
 function iconFor(s) {
   const w = s.word.toLowerCase();
   if (/fog|visib/.test(w)) return 'fog';
+  if (/surface data/.test(w)) return ICON[s.kind] ? s.kind : 'cloudy';
   if (/ice|surface/.test(w)) return 'ice';
   if (/gust/.test(w)) return 'wind';
   if (/warning/.test(w)) return s.warnings.some((k) => plan.warnings[k].code === 'trafficWeather') ? 'car' : 'alert';
@@ -259,10 +262,15 @@ function render() {
   if (hint && best?.tie) road = '';
   // Only the warnings this drive runs into; the rest are behind the line of sources.
   const met = metBy(d).length;
+  // Weather and road apart, so that each can be held against its own source.
+  const part = (name, l, more) => `<span class="part">${name}: ${l === null ? '' : `<i class="${cls(l)}"></i>${T.levels[l]}`}${more}</span>`;
+  const inReach = plan.roadsTo != null && d.depart <= plan.roadsTo;
+  const gap = d.bare >= 0.25 && d.way !== null ? `, ${T.gap(dur(d.bare))}` : '';
+  const halves = part(T.sky, d.sky, '') + `<a class="part" href="${ROADS}" target="_blank" rel="noopener" title="${T.roadMap}">${part(T.way, d.way, d.way === null ? (inReach || plan.missing.includes('roads') ? T.noData : T.notYet) : `${d.state ? `, ${T.state[d.state] ?? ''}` : ''}${gap}`)} ↗</a>`;
   const line = (...x) => (x.join('') ? `<span class="what">${x.join('')}</span>` : '');
   const side = `<span id="side">${met ? `<button id="more" aria-label="${T.warnings(met)}" title="${T.warningsTitle}"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3zM12 10v4.5M12 17v.6"/></svg>${met}</button>` : ''}<button id="change" aria-label="${T.change}" title="${T.change}"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></span>`;
-  $('now').innerHTML = `<strong>${weekday(d.depart)} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span>${side}${ok ? line(road, hint, hint ? '' : least, quiet ? '' : rests)
-    + line(shut ? cones : '', say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : '', early && spot ? `<span class="bit">${T.tentative}</span>` : '', d.blind >= 0.25 ? `<span class="bit">${T.blind}</span>` : '', rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : '')
+  $('now').innerHTML = `<strong><span>${esc(plan.trip.from)} ${clock(d.depart)}</span> <span>→ ${esc(plan.trip.to)} ${clock(d.arrive)}</span></strong>${side}<span class="what"><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span>${ok ? halves : ''}</span>${ok ? line(road, hint, hint ? '' : least, quiet ? '' : rests)
+    + line(shut ? cones : '', say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : '', early && spot ? `<span class="bit">${T.tentative}</span>` : '', d.blind >= 0.25 ? `<span class="bit">${T.blind(clock(plan.roadsTo))}</span>` : '', rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : '')
     + (open ? line(rest) : '') : ''}`;
 
   clearTimeout(telling); // spoken once the slider rests, not at every step
@@ -319,7 +327,7 @@ function siteText(w) {
   return `<b>${clock(w.ms)} ${esc(siteName(w.site))}</b><br>${T.site[w.site.kind]}${facts.length ? `<br>${facts.join('<br>')}` : ''}${crew ? `<br>${crew}` : ''}`;
 }
 /** The weather at one place, at the time the car passes it. */
-const stopText = (s) => `<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${s.level === null ? T.word('No forecast') : `${esc(T.word(s.word))}, ${deg(s.temp)}`}${s.mm >= 0.1 ? `<br>${T.number(s.mm)} mm/h` : ''}${s.gust != null ? `<br>${T.gusts(Math.round(s.gust))}` : ''}${s.vis != null && s.vis < 5000 ? `<br>${T.sight(s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`)}` : ''}${s.disputed ? `<br>${T.disputed}` : ''}`;
+const stopText = (s) => `<b>${clock(s.ms)} ${esc(s.p.name)}</b><br>${s.level === null ? T.word('No forecast') : `${esc(T.word(s.word))}, ${deg(s.temp)}`}${s.mm >= 0.1 ? `<br>${T.number(s.mm)} mm/h` : ''}${s.way != null ? `<br>${T.way}: ${[T.surface[['Normal', '', 'Poor', 'Very poor'][s.way]], T.state[s.state]].filter(Boolean).join(', ')}` : s.bare ? `<br>${T.way}: ${T.noData}` : ''}${s.gust != null ? `<br>${T.gusts(Math.round(s.gust))}` : ''}${s.vis != null && s.vis < 5000 ? `<br>${T.sight(s.vis < 1000 ? `${Math.max(50, Math.round(s.vis / 50) * 50)} m` : `${Math.round(s.vis / 1000)} km`)}` : ''}${s.disputed ? `<br>${T.disputed}` : ''}`;
 const POPUP = { maxWidth: 240, get autoPanPaddingTopLeft() { return [10, 40]; }, get autoPanPaddingBottomRight() { return [10, $('panel').offsetHeight + 10]; } };
 
 /** Every road on screen as a string of points a few pixels apart, for labels to keep off. */

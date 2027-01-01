@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeName } from '../lib/names.js';
 import { coming, where } from '../lib/plan.js';
+import { surface } from '../lib/sources.js';
 import { HOUR, bestRoad, drive, grade, localParts, recommend, suggest, zoned } from '../public/core.js';
 
 test('Finnish endings are understood, and other names left alone', () => {
@@ -70,4 +71,37 @@ test('an hour never looks better because the road-surface forecast has run out',
   assert.equal(grade(plan, p, at(25), at(22)).level, 3); // left before midnight
   assert.deepEqual(g(14, { ...p, road: [[at(4), 2], [at(10), 0]] }), [0, false]); // it had recovered
   assert.deepEqual(g(0, { ...p, road: [[at(4), 2], [at(10), 2]] }), [0, false]); // not backwards in time
+});
+
+test('weather and road are judged apart, and a stretch without road data is not taken to be fine', () => {
+  const day = Date.UTC(2027, 0, 1, 6); const at = (h) => day + h * HOUR;
+  const pts = (road) => [0, 1, 2, 3, 4].map((h) => ({ name: `P${h}`, h, lat: 62, lon: 25, w: Array(60).fill([1, 0, 3, 5, 3]), ...(road(h) && { road: [[at(0), road(h), 'SNOW'], [at(6), road(h), 'SNOW']] }) }));
+  const make = (road, more) => ({ now: day, start: day - 6 * HOUR, warnings: [], trip: { days: [day], hours: [6, 18] }, roadsTo: at(6), routes: [{ hours: 4, points: pts(road) }], ...more });
+  const a = drive(make(() => 1), 0, day);
+  assert.deepEqual([a.verdict, a.sky, a.way, a.state, a.bare], [2, 0, 2, 'SNOW', 0]);
+  const b = drive(make((h) => (h < 3 ? 1 : 0)), 0, day);
+  assert.deepEqual([b.way, b.bare], [2, 1.5]);
+  const c = drive(make(() => 0), 0, day);
+  assert.deepEqual([c.verdict, c.sky, c.way, c.bare], [1, 0, null, 4]);
+  assert.equal(drive(make(() => 0, { roadsTo: null }), 0, day).verdict, 0); // no road forecast at all: nothing to compare with
+});
+
+test('a stretch is as bad as a third of it, and unknown when most of it is', () => {
+  const s = (c, r) => [{ time: '2027-01-01T08:00:00Z', overallRoadCondition: c, roadCondition: r }];
+  const ok = s('NORMAL_CONDITION', 'DRY'); const poor = s('POOR_CONDITION', 'SNOW'); const worst = s('EXTREMELY_POOR_CONDITION', 'ICE');
+  const t = Date.parse('2027-01-01T08:00:00Z');
+  assert.deepEqual(surface([ok, ok, poor]), [[t, 1, 'SNOW']]);
+  assert.deepEqual(surface([ok, ok, ok, worst]), [[t, 0, 'DRY']]);
+  assert.deepEqual(surface([ok, poor, worst]), [[t, 2, 'ICE']]);
+  assert.deepEqual(surface([ok, undefined, undefined, undefined]), []);
+  assert.deepEqual(surface([s('NOT_KNOWN', 'NOT_KNOWN')]), []);
+});
+
+test('the best hour has the best verdict, even when a worse one has less trouble in all', () => {
+  const day = Date.UTC(2026, 11, 31, 22); // midnight in Finland
+  const w = Array.from({ length: 60 }, (_, i) => (i - 6 < 13 ? [-3, i - 6 === 9 ? 2 : 0, 3, 5, i - 6 === 9 ? 53 : 3] : [1, 0.5, 3, 5, 31]));
+  const pts = [0, 1, 2, 3].map((h) => ({ name: `P${h}`, h, lat: 62, lon: 25, w }));
+  const plan = { now: day, start: day - 6 * HOUR, warnings: [], trip: { days: [day], hours: [8, 15] }, routes: [{ hours: 3, points: pts }] };
+  const verdicts = Array.from({ length: 8 }, (_, i) => drive(plan, 0, day + (8 + i) * HOUR).verdict);
+  assert.equal(recommend(plan)[0].verdict, Math.min(...verdicts));
 });

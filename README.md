@@ -29,7 +29,7 @@ To host it on Vercel, import the repository, add `GRAPHHOPPER_API_KEY` as an env
 | Rain, snow, temperature, gusts, fog | FMI edited forecast | about 10 days |
 | Visibility, second opinion on rain and snow | FMI MEPS model | about 60 hours |
 | Official warnings, by area | FMI CAP feed | 5 days |
-| Road-surface forecast, main roads | Fintraffic / Digitraffic | about 12 hours |
+| Road-surface forecast, numbered roads | Fintraffic / Digitraffic (version 2, detailed sections) | about 12 hours |
 | Road works, closures and incidents | Fintraffic / Digitraffic | as announced |
 | Roads and driving times | GraphHopper | |
 | Coastline and lakes | [Natural Earth](https://www.naturalearthdata.com/), public domain, simplified into `public/base.json` | |
@@ -48,7 +48,10 @@ An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3, each
 
 ## Limits
 
+- The panel gives two halves of the verdict: the weather (FMI, warnings included) and the road (Fintraffic's surface forecast, with a link to its own map). The overall verdict counts both.
 - The road-surface forecast ends after about 12 hours. If its last word is poor, that is assumed to hold for every drive leaving the same day, and the page says so; later days are judged on weather alone.
+- Each stretch of about 20 km counts as bad as at least a third of it is. A stretch Fintraffic says nothing about is shown as having no data, and near freezing it counts as "take care", never as fine.
+- The best hour of a day is one with the best verdict; only then do shorter trouble and daylight decide.
 - Fog is hard to forecast, so it never counts for more than "take care". On 27 December 2026, between 05:00 and 09:00, 98 stations gave 173 hours in FMI's densest fog class, and visibility was measured under 1 km in 6 of them. That is one morning: worth repeating.
 - Flood warnings are not included: FMI's app shows them, but they are not in the CAP feed used here.
 - Inflected Finnish names ("Tampereelta") are understood for the towns in `public/places.js`; any other place or address in Finland works in its basic form.

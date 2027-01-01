@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeName } from '../lib/names.js';
 import { coming, where } from '../lib/plan.js';
-import { HOUR, bestRoad, drive, localParts, recommend, suggest, zoned } from '../public/core.js';
+import { HOUR, bestRoad, drive, grade, localParts, recommend, suggest, zoned } from '../public/core.js';
 
 test('Finnish endings are understood, and other names left alone', () => {
   const want = { Tampereelta: 'Tampere', Kajaaniin: 'Kajaani', helsingistä: 'Helsinki', Ouluun: 'Oulu', Turusta: 'Turku', Lahteen: 'Lahti', Rovaniemelle: 'Rovaniemi', Poriin: 'Pori', Jyväskylään: 'Jyväskylä', tampere: 'Tampere', '  Kuopio ': 'Kuopio', 'Kauppakatu 3, Tampere': 'Kauppakatu 3, Tampere', Nuorgam: 'Nuorgam', '': '' };
@@ -61,4 +61,13 @@ test('daylight never wins over a better verdict', () => {
   const best = (a, b) => recommend({ now: day, trip: { days: [day], hours: [6, 18] } }, [none.with(7, a).with(8, b)])[0];
   assert.equal(best(at(7, 0, 2.5, 1.7), at(8, 1, 2.6, 0.6)).verdict, 0);
   assert.equal(localParts(best(at(7, 0, 2.5, 1.7), at(8, 0, 2.6, 0.6)).depart).h, 8);
+});
+test('an hour never looks better because the road-surface forecast has run out', () => {
+  const day = zoned(2027, 1, 1, 0); const at = (h) => day + h * HOUR;
+  const p = { lat: 62, lon: 25, w: Array(60).fill([3, 0, 3, 5, 3]), road: [[at(4), 2], [at(10), 2]] };
+  const plan = { start: day, warnings: [] }; const g = (h, q = p) => { const x = grade(plan, q, at(h)); return [x.level, x.blind]; };
+  assert.deepEqual([g(10), g(13), g(14), g(23), g(25)], [[3, false], [3, false], [3, true], [3, true], [0, false]]);
+  assert.equal(grade(plan, p, at(25), at(22)).level, 3); // left before midnight
+  assert.deepEqual(g(14, { ...p, road: [[at(4), 2], [at(10), 0]] }), [0, false]); // it had recovered
+  assert.deepEqual(g(0, { ...p, road: [[at(4), 2], [at(10), 2]] }), [0, false]); // not backwards in time
 });

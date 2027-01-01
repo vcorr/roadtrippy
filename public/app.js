@@ -172,7 +172,8 @@ function bars() {
   // One height for each verdict, so that taller always means worse; the star names the hour to pick.
   $('bars').innerHTML = list.map(({ t, h, d, ok }) => {
     const star = picks.some((p) => p.depart === t && (now.auto || p.r === now.r));
-    return `<i class="${ok ? cls(d.verdict) : 'lx'}${star ? ' star' : ''}" style="left:${(200 * h / 47).toFixed(2)}%;--h:${ok ? [0.3, 0.52, 0.76, 1][d.verdict] : 0.04}"></i>`;
+    const at = `style="left:${(200 * h / 47).toFixed(2)}%;--h:${ok ? [0.3, 0.52, 0.76, 1][d.verdict] : 0.04}"`;
+    return `<i class="${ok ? cls(d.verdict) : 'lx'}${ok && d.blind >= 0.25 ? ' blind' : ''}" ${at}></i>${star ? `<i class="star" ${at}></i>` : ''}`;
   }).join('');
   // Daylight behind the bars: light by day, dark by night, blended through twilight.
   const shade = (t) => Math.round(100 * Math.max(0, Math.min(1, -sunHeight(t, start.lat, start.lon) / 6)));
@@ -261,7 +262,7 @@ function render() {
   const line = (...x) => (x.join('') ? `<span class="what">${x.join('')}</span>` : '');
   const side = `<span id="side">${met ? `<button id="more" aria-label="${T.warnings(met)}" title="${T.warningsTitle}"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3zM12 10v4.5M12 17v.6"/></svg>${met}</button>` : ''}<button id="change" aria-label="${T.change}" title="${T.change}"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button></span>`;
   $('now').innerHTML = `<strong>${weekday(d.depart)} ${clock(d.depart)} → ${clock(d.arrive)}</strong><span class="lvl ${ok ? cls(d.verdict) : 'lx'}">${ok ? T.levels[d.verdict] : T.word('No forecast')}</span>${side}${ok ? line(road, hint, hint ? '' : least, quiet ? '' : rests)
-    + line(shut ? cones : '', say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : '', early && spot ? `<span class="bit">${T.tentative}</span>` : '', rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : '')
+    + line(shut ? cones : '', say ? (spot ? `<button class="bit say" id="spot">${say}</button>` : `<span class="bit say">${say}</span>`) : '', early && spot ? `<span class="bit">${T.tentative}</span>` : '', d.blind >= 0.25 ? `<span class="bit">${T.blind}</span>` : '', rest ? `<button id="facts" aria-expanded="${open}">${open ? T.fewer : T.more}</button>` : '')
     + (open ? line(rest) : '') : ''}`;
 
   clearTimeout(telling); // spoken once the slider rests, not at every step
@@ -383,7 +384,8 @@ function markers(all) {
     // Left or right of its dot, and a little up or down, wherever the road is not.
     const [k, dy] = [1, -1].flatMap((side) => [0, -14, 14].map((up) => [side, up])).map((o) => {
       const c = { x: q.x + (o[0] * (w + 14)) / 2, y: q.y + o[1] };
-      return { o, c, cost: hides(c, w - 16, 12) * 10 + Math.abs(o[1]) + (inView(q) && !inView(c, w - 14, 16) ? 1000 : 0) };
+      return { o, c, cost: hides(c, w - 16, 12) * 10 + Math.abs(o[1]) + (inView(q) && !inView(c, w - 14, 16) ? 1000 : 0)
+        + (q.x > 0 && q.x < size.x && (c.x - w / 2 + 7 < 0 || c.x + w / 2 - 7 > size.x) ? 1000 : 0) };
     }).sort((x, y) => x.cost - y.cost)[0].o;
     put(p, `<div class="end${k < 0 ? ' left' : ''}${dusky(place({ x: q.x + (k * w) / 2, y: q.y }))}"><span style="translate:0 ${dy}px">${esc(name)}</span></div>`, { interactive: false });
     taken.push({ x: q.x, y: q.y, w: 20, h: 20 }, { x: q.x + (k * (w + 14)) / 2, y: q.y + dy, w: w - 6, h: 20 });

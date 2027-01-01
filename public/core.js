@@ -54,7 +54,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
  * How hard is driving at this point at this moment?
  * 0 good, 1 take care, 2 poor, 3 avoid. null when the forecast does not reach.
  */
-export function grade(plan, p, ms) {
+export function grade(plan, p, ms, left = ms) {
   const i = Math.round((ms - plan.start) / HOUR);
   const now = p.w[i];
   if (!now || now[0] == null) return { level: null, word: 'No forecast' };
@@ -91,12 +91,18 @@ export function grade(plan, p, ms) {
   else if (gust >= 20) raise(2, 'Strong gusts');
   else if (gust >= 15) raise(1, 'Gusty');
 
-  // Fintraffic's own road-surface forecast, where it reaches (about 12 h).
+  // Fintraffic's own road-surface forecast, where it reaches (about 12 h). Where it stops, a bad road is taken to
+  // stay bad for every drive that leaves that day: otherwise an hour would look better merely for having no forecast.
+  let blind = false;
   if (p.road?.length) {
     const near = p.road.reduce((a, b) => (Math.abs(b[0] - ms) < Math.abs(a[0] - ms) ? b : a));
     if (Math.abs(near[0] - ms) <= 3 * HOUR) {
       if (near[1] === 2) raise(3, 'Very poor road surface');
       if (near[1] === 1) raise(2, 'Poor road surface');
+    } else if (near[1] && ms > near[0] && near === p.road.at(-1) && ms - left < 24 * HOUR && dayKey(left) === dayKey(near[0])) {
+      blind = true;
+      if (near[1] === 2) raise(3, 'Very poor road surface at last report');
+      else raise(2, 'Poor road surface at last report');
     }
   }
   // MEPS reaches only about 60 h, so it may add caution but never more than one step:
@@ -107,7 +113,7 @@ export function grade(plan, p, ms) {
   const warnings = (p.warn ?? []).filter((k) => ms >= plan.warnings[k].from && ms <= plan.warnings[k].to);
   for (const k of warnings) raise({ yellow: 1, orange: 2, red: 3 }[plan.warnings[k].colour] ?? 1, `${cap(plan.warnings[k].colour)} warning area`);
 
-  return { level, word, sky: cap(kind), temp, mm, wind, gust, kind, vis, disputed, warnings, dark: sunHeight(ms, p.lat, p.lon) < -6 };
+  return { level, word, sky: cap(kind), temp, mm, wind, gust, kind, vis, disputed, blind, warnings, dark: sunHeight(ms, p.lat, p.lon) < -6 };
 }
 
 // Cost of one hour at each level. An "avoid" hour outweighs a whole wet day.
@@ -167,13 +173,13 @@ export function drive(plan, r, depart) {
   const breaks = rests.reduce((t, s) => t + s.hours, 0);
   // A road that misses the town chosen for the stop can be looked at, but is not advised.
   const off = !!plan.rest?.place && plan.routes.some((x) => townsOn(x).includes(plan.rest.place)) && !townsOn(route).includes(plan.rest.place);
-  let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0; let night = 0;
+  let risk = 0; let worst = 0; let dark = 0; let known = 0; let disputed = 0; let night = 0; let blind = 0;
   const { h: h0, min: m0 } = localParts(depart);
   const hoursAt = [0, 0, 0, 0];
   const stops = route.points.map((p, i, all) => {
     const after = elapsed(rests, p.h);
     const ms = depart + after * HOUR;
-    const g = grade(plan, p, ms);
+    const g = grade(plan, p, ms, depart);
     const dt = ((all[i + 1]?.h ?? p.h) - (all[i - 1]?.h ?? p.h)) / 2;
     const clockHour = (h0 + m0 / 60 + after) % 24;
     if (clockHour >= 23 || clockHour < 5) night += dt;
@@ -182,6 +188,7 @@ export function drive(plan, r, depart) {
       worst = Math.max(worst, g.level);
       if (g.dark) dark += dt;
       if (g.disputed) disputed += dt;
+      if (g.blind) blind += dt;
     }
     return { ...g, p, ms, dt };
   });
@@ -200,7 +207,7 @@ export function drive(plan, r, depart) {
   const share = route.hours / 10;
   const verdict = closed || hoursAt[3] > 0 ? 3 : hoursAt[2] >= Math.min(1 / 3, share) ? 2 : hoursAt[2] > 0 || hoursAt[1] >= share ? 1 : 0;
   const covered = route.hours ? known / route.hours : 0;
-  return { r, depart, arrive: depart + (route.hours + breaks) * HOUR, stops, rests, breaks, off, verdict, risk, worst, dark, night, disputed, covered, hoursAt, works, lost, closed, score: risk + (closed ? CLOSED : 0) + PER_HOUR_LOST * lost / 60 + PER_HOUR * route.hours + PER_DARK_HOUR * dark + PER_NIGHT_HOUR * night };
+  return { r, depart, arrive: depart + (route.hours + breaks) * HOUR, stops, rests, breaks, off, verdict, risk, worst, dark, night, disputed, blind, covered, hoursAt, works, lost, closed, score: risk + (closed ? CLOSED : 0) + PER_HOUR_LOST * lost / 60 + PER_HOUR * route.hours + PER_DARK_HOUR * dark + PER_NIGHT_HOUR * night };
 }
 
 /** Consecutive points sharing the same trouble, for plain-language summaries. */

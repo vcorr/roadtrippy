@@ -41,13 +41,14 @@ The map is drawn with [Leaflet](https://leafletjs.com/), kept in `public/vendor`
 Every road is sampled about every 20 km, and each point gets a grade. The rules are in `grade()` in `public/core.js`:
 
 - **Take care:** light snow or sleet, rain of 0.3 mm/h or more, likely fog (visibility under 2 km in MEPS, or FMI's densest fog class where MEPS does not reach), gusts of 15 m/s, a yellow warning, or a road that was wet within six hours and is now at +0.5 °C or colder.
-- **Poor:** snow of 0.5 mm/h (as water), sleet of 0.3 mm/h, rain at 0 to +1 °C, rain of 4 mm/h, gusts of 20 m/s, an orange warning, or a poor road surface.
+- **Poor:** snow of 0.5 mm/h (as water), sleet of 0.3 mm/h, rain at 0 to +1 °C, rain of 4 mm/h, gusts of 20 m/s, an orange warning, or a poor road surface (forecast, or at last report).
 - **Avoid:** snow of 1.5 mm/h, freezing rain, gusts of 25 m/s, a red warning, or a very poor road surface.
 
 An hour costs 0, 1, 4 or 20 points by grade. Each hour of driving adds 0.3, each dark hour 0.15 and each hour between 23:00 and 05:00 another 1.5. Time lost at road works costs 2 points an hour, and a closed road 20. Between near-equal hours, daylight decides. The lowest total wins. Roads within a twelfth of a point per driving hour of each other are called much the same, and the quicker is shown. The verdict is for the whole drive: poor needs twenty bad minutes or a tenth of the drive, and any stretch to avoid, or a closed road, makes it one to avoid. The bars show the verdict for each hour of the day. Stops are part of the drive: the traveller picks a town and a length, or half an hour is assumed after every two and a half, and everything after a stop is judged at the later hour. A stop in a town that only some roads pass rules out the others. These thresholds are judgement, not science: change them there, and the tests will tell you what moved.
 
 ## Limits
 
+- The road-surface forecast ends after about 12 hours. If its last word is poor, that is assumed to hold for every drive leaving the same day, and the page says so; later days are judged on weather alone.
 - Fog is hard to forecast, so it never counts for more than "take care". On 27 December 2026, between 05:00 and 09:00, 98 stations gave 173 hours in FMI's densest fog class, and visibility was measured under 1 km in 6 of them. That is one morning: worth repeating.
 - Flood warnings are not included: FMI's app shows them, but they are not in the CAP feed used here.
 - Inflected Finnish names ("Tampereelta") are understood for the towns in `public/places.js`; any other place or address in Finland works in its basic form.

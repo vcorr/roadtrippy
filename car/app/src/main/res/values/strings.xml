@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RoadTrippy</string>
+    <string name="title">Esimerkki, ei oikea ennuste</string>
+    <string name="next">Jäätä 30 min päästä</string>
+    <string name="where">Sonkajärveltä Lapinlahdelle</string>
+    <string name="trip">Kajaani → Tampere</string>
+    <string name="via">Kuopion kautta</string>
+    <string name="phone">Tämä on autonäytön koe. Kytke puhelin autoon ja avaa RoadTrippy Android Autossa.</string>
+</resources>
